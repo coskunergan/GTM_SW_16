@@ -76,7 +76,7 @@ void system_board_init(void);
 
 /** \name LED0 definitions
  *  @{ */
-#define LED0_PIN                  PIN_PA22
+#define LED0_PIN                  PIN_PA16
 #define LED0_ACTIVE               true
 #define LED0_INACTIVE             !LED0_ACTIVE
 #define LED0_GPIO                 LED0_PIN
@@ -84,12 +84,12 @@ void system_board_init(void);
 
 /** \name SW0 definitions
  *  @{ */
-#define SW0_PIN                   PIN_PA23
+#define SW0_PIN                   PIN_PA09
 #define SW0_ACTIVE                false
 #define SW0_INACTIVE              !SW0_ACTIVE
-#define SW0_EIC_PIN               PIN_PA23A_EIC_EXTINT7
-#define SW0_EIC_MUX               MUX_PA23A_EIC_EXTINT7
-#define SW0_EIC_PINMUX            PINMUX_PA23A_EIC_EXTINT7
+#define SW0_EIC_PIN               PIN_PA09A_EIC_EXTINT7
+#define SW0_EIC_MUX               MUX_PA09A_EIC_EXTINT7
+#define SW0_EIC_PINMUX            PINMUX_PA09A_EIC_EXTINT7
 #define SW0_EIC_LINE              7
 /** @} */
 
@@ -134,8 +134,8 @@ void system_board_init(void);
  */
 #define EDBG_CDC_MODULE              SERCOM1
 #define EDBG_CDC_SERCOM_MUX_SETTING  USART_RX_1_TX_0_XCK_1
-#define EDBG_CDC_SERCOM_PINMUX_PAD0  PINMUX_PA30C_SERCOM1_PAD0
-#define EDBG_CDC_SERCOM_PINMUX_PAD1  PINMUX_PA31C_SERCOM1_PAD1
+#define EDBG_CDC_SERCOM_PINMUX_PAD0  PINMUX_PA22C_SERCOM1_PAD0//PINMUX_PA30C_SERCOM1_PAD0
+#define EDBG_CDC_SERCOM_PINMUX_PAD1  PINMUX_PA23C_SERCOM1_PAD1//PINMUX_PA31C_SERCOM1_PAD1
 #define EDBG_CDC_SERCOM_PINMUX_PAD2  PINMUX_UNUSED
 #define EDBG_CDC_SERCOM_PINMUX_PAD3  PINMUX_UNUSED
 #define EDBG_CDC_SERCOM_DMAC_ID_TX   SERCOM1_DMAC_ID_TX

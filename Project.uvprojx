@@ -16,7 +16,7 @@
         <TargetCommonOption>
           <Device>ATSAMD10D14AS</Device>
           <Vendor>Microchip</Vendor>
-          <PackID>Microchip.SAMD10_DFP.2.4.49</PackID>
+          <PackID>Microchip.SAMD10_DFP.2.5.64</PackID>
           <PackURL>https://packs.download.microchip.com/</PackURL>
           <Cpu>IRAM(0x20000000,0x1000) IROM(0x00000000,0x4000) CPUTYPE("Cortex-M0+") CLOCK(12000000) ELITTLE</Cpu>
           <FlashUtilSpec></FlashUtilSpec>
@@ -338,7 +338,7 @@
               <MiscControls></MiscControls>
               <Define>__CC_ARM,BOARD = SAMD10_XPLAINED_MINI,SYSTICK_MODE,EXTINT_CALLBACK_MODE,EVENTS_INTERRUPT_HOOKS_MODE,   TC_ASYNC,   USART_CALLBACK_MODE,</Define>
               <Undefine></Undefine>
-              <IncludePath>.\inc;.\sam0\utils;.\sam0\utils\preprocessor;.\sam0\utils\header_files;.\sam0\utils\cmsis\samd10\include;.\sam0\utils\stdio\stdio_serial;.\sam0\drivers\extint;.\sam0\drivers\system\pinmux;.\sam0\drivers\port;.\sam0\drivers\system;.\sam0\drivers\system\clock;.\sam0\drivers\system\clock\clock_samd09_d10_d11;.\sam0\drivers\extint;.\sam0\drivers\system\power\power_sam_d_r_h;.\sam0\drivers\system\clock\clock_samd09_d10_d11\module_config;.\sam0\drivers\system\reset\reset_sam_d_r_h;.\sam0\drivers\system\interrupt\system_interrupt_samd10_d11;.\sam0\drivers\sercom\usart;.\sam0\drivers\system;.\sam0\drivers\system\interrupt;.\sam0\drivers\events;.\sam0\drivers\extint\module_config;.\sam0\drivers\tc;.\sam0\drivers\wdt;.\sam0\drivers\sercom;.\sam0\drivers\uart;.\sam0\boards;.\sam0\services\clock;.\sam0\services\serial;.\sam0\services\delay\sam</IncludePath>
+              <IncludePath>.\inc;.\sam0\utils;.\sam0\utils\preprocessor;.\sam0\utils\header_files;.\sam0\utils\cmsis\samd10\include;.\sam0\utils\stdio\stdio_serial;.\sam0\drivers\extint;.\sam0\drivers\system\pinmux;.\sam0\drivers\port;.\sam0\drivers\system;.\sam0\drivers\system\clock;.\sam0\drivers\system\clock\clock_samd09_d10_d11;.\sam0\drivers\extint;.\sam0\drivers\system\power\power_sam_d_r_h;.\sam0\drivers\system\clock\clock_samd09_d10_d11\module_config;.\sam0\drivers\system\reset\reset_sam_d_r_h;.\sam0\drivers\system\interrupt\system_interrupt_samd10_d11;.\sam0\drivers\sercom\usart;.\sam0\drivers\system;.\sam0\drivers\system\interrupt;.\sam0\drivers\events;.\sam0\drivers\extint\module_config;.\sam0\drivers\tc;.\sam0\drivers\wdt;.\sam0\drivers\sercom;.\sam0\drivers\uart;.\sam0\boards;.\sam0\services\clock;.\sam0\services\serial;.\sam0\services\delay\sam;.\modbus\port;.\modbus\modbus\rtu;.\modbus\modbus\include;.\modbus</IncludePath>
             </VariousControls>
           </Cads>
           <Aads>
@@ -501,6 +501,86 @@
               <FileName>interrupt_sam_nvic.c</FileName>
               <FileType>1</FileType>
               <FilePath>.\sam0\utils\interrupt\interrupt_sam_nvic.c</FilePath>
+            </File>
+          </Files>
+        </Group>
+        <Group>
+          <GroupName>Modbus</GroupName>
+          <Files>
+            <File>
+              <FileName>lib_modbus.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\modbus\lib_modbus.c</FilePath>
+            </File>
+            <File>
+              <FileName>hw_modbus.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\modbus\hw_modbus.c</FilePath>
+            </File>
+            <File>
+              <FileName>mb.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\modbus\modbus\mb.c</FilePath>
+            </File>
+            <File>
+              <FileName>portevent.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\modbus\port\portevent.c</FilePath>
+            </File>
+            <File>
+              <FileName>portother.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\modbus\port\portother.c</FilePath>
+            </File>
+            <File>
+              <FileName>portserial.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\modbus\port\portserial.c</FilePath>
+            </File>
+            <File>
+              <FileName>porttimer.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\modbus\port\porttimer.c</FilePath>
+            </File>
+            <File>
+              <FileName>mbcrc.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\modbus\modbus\rtu\mbcrc.c</FilePath>
+            </File>
+            <File>
+              <FileName>mbrtu.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\modbus\modbus\rtu\mbrtu.c</FilePath>
+            </File>
+            <File>
+              <FileName>mbutils.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\modbus\modbus\functions\mbutils.c</FilePath>
+            </File>
+            <File>
+              <FileName>mbfunccoils.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\modbus\modbus\functions\mbfunccoils.c</FilePath>
+            </File>
+            <File>
+              <FileName>mbfuncdisc.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\modbus\modbus\functions\mbfuncdisc.c</FilePath>
+            </File>
+            <File>
+              <FileName>mbfuncholding.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\modbus\modbus\functions\mbfuncholding.c</FilePath>
+            </File>
+            <File>
+              <FileName>mbfuncinput.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\modbus\modbus\functions\mbfuncinput.c</FilePath>
+            </File>
+            <File>
+              <FileName>mbfuncother.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\modbus\modbus\functions\mbfuncother.c</FilePath>
             </File>
           </Files>
         </Group>
