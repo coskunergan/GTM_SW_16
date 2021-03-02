@@ -109,6 +109,10 @@
 #include <tc.h>
 #include <tc_interrupt.h>
 
+// From module: ADC - Analog-to-Digital Converter (Callback APIs)
+#include <adc.h>
+#include <adc_callback.h>
+
 // From module: USART - Serial interface- SAM implementation for devices with only USART
 #include <serial.h>
 

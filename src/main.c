@@ -9,24 +9,32 @@
 #include <asf.h>
 #include "lib_modbus.h"
 
-#define STRING_EOL    "\r"
-#define STRING_HEADER "-- Getting Started Example --\r\n" \
-		"-- "BOARD_NAME" --\r\n" \
-		"-- Compiled: "__DATE__" "__TIME__" --\r\n" \
-		"-- Pressing and release button SW0 should make LED0 on and off --"STRING_EOL
-
-
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-void DelayUs(volatile uint32_t us);
+typedef enum
+{
+    ePNTC_ADC = 0,
+    eCURR1_ADC,
+    eVCE1_ADC,
+    eNTC1_ADC,
+    eVIN_ADC,
+    eCURR2_ADC,
+    eVCE2_ADC,
+    eNTC2_ADC,
+    NUMBEROFADC
+} ADC_List_t;
 
 static uint32_t count = 0;
+static uint16_t raw_result;
+static uint16_t Adc_Buffer[NUMBEROFADC];
 
 static struct tc_module tc_instance;
+static struct adc_module adc_instance;
+static struct adc_config conf_adc;
 
-#define TC_COUNT_VALUE 0//55535
+#define TC_COUNT_VALUE 55535
 /******************************************************************/
 /******************************************************************/
 /******************************************************************/
@@ -43,6 +51,15 @@ static void update_led_state(void)
     }
 }
 /******************************************************************/
+static void tc_callback_to_counter(struct tc_module *const module_inst)
+{
+    if(count++ % 800 == 0)
+    {
+        __NOP();
+    }
+    tc_set_count_value(module_inst, TC_COUNT_VALUE);
+}
+/******************************************************************/
 static void extint_callback(void)
 {
     update_led_state();
@@ -57,33 +74,72 @@ static void configure_eic_callback(void)
                                 EXTINT_CALLBACK_TYPE_DETECT);
 }
 /******************************************************************/
-static void configure_extint(void)
+static void configure_tc_callbacks(void)
 {
-    struct extint_chan_conf eint_chan_conf;
-    extint_chan_get_config_defaults(&eint_chan_conf);
+    tc_register_callback(
+        &tc_instance,
+        tc_callback_to_counter,
+        TC_CALLBACK_OVERFLOW);
+    tc_enable_callback(&tc_instance, TC_CALLBACK_OVERFLOW);
+}
 
-    eint_chan_conf.gpio_pin           = BUTTON_0_EIC_PIN;
-    eint_chan_conf.gpio_pin_mux       = BUTTON_0_EIC_MUX;
-    eint_chan_conf.detection_criteria = EXTINT_DETECT_FALLING;
-    eint_chan_conf.filter_input_signal = true;
-    extint_chan_set_config(BUTTON_0_EIC_LINE, &eint_chan_conf);
+/******************************************************************/
+static void adc_complete_callback(struct adc_module *const module)
+{
+    static ADC_List_t ADCs = ePNTC_ADC;
+    Adc_Buffer[ADCs] = raw_result;
+    ADCs++;
+    ADCs %= NUMBEROFADC;
+    switch(ADCs)
+    {
+        case ePNTC_ADC:
+            adc_set_positive_input(&adc_instance, ADC_POSITIVE_INPUT_PIN7);
+            break;
+        case eCURR1_ADC:
+            adc_set_positive_input(&adc_instance, ADC_POSITIVE_INPUT_PIN2);
+            break;
+        case eVCE1_ADC:
+            adc_set_positive_input(&adc_instance, ADC_POSITIVE_INPUT_PIN1);
+            break;
+        case eNTC1_ADC:
+            adc_set_positive_input(&adc_instance, ADC_POSITIVE_INPUT_PIN0);
+            break;
+        case eVIN_ADC:
+            adc_set_positive_input(&adc_instance, ADC_POSITIVE_INPUT_PIN6);
+            break;
+        case eCURR2_ADC:
+            adc_set_positive_input(&adc_instance, ADC_POSITIVE_INPUT_PIN3);
+            break;
+        case eVCE2_ADC:
+            adc_set_positive_input(&adc_instance, ADC_POSITIVE_INPUT_PIN4);
+            break;
+        case eNTC2_ADC:
+            adc_set_positive_input(&adc_instance, ADC_POSITIVE_INPUT_PIN5);
+            break;
+        default:
+            break;
+    }
+    if((ADCs == eCURR1_ADC) || (ADCs == eCURR2_ADC))
+    {
+        adc_set_gain(&adc_instance, ADC_GAIN_FACTOR_16X);
+    }
+    else
+    {
+        adc_set_gain(&adc_instance, ADC_GAIN_FACTOR_1X);
+    }
+    adc_read_buffer_job(&adc_instance, &raw_result, 1);
 }
 /******************************************************************/
-static void tc_callback_to_counter(
-    struct tc_module *const module_inst)
+static void configure_adc_callbacks(void)
 {
+    adc_register_callback(&adc_instance, (adc_callback_t)adc_complete_callback, ADC_CALLBACK_READ_BUFFER);
 
-    count ++;
-    if(count % 800 == 0)
-    {
-        __NOP();
-        //usart_serial_putchar(&cdc_uart_module, 'U');
-        // usart_serial_write_packet(&cdc_uart_module, (uint8_t *)"The output is triggered by TC counter\r\n", 39);
-        //printf("The output is triggered by TC counter\r\n");
-    }
+    adc_enable_callback(&adc_instance, ADC_CALLBACK_READ_BUFFER);
 
-    tc_set_count_value(module_inst, TC_COUNT_VALUE);
+    adc_read_buffer_job(&adc_instance, &raw_result, 1);
 }
+/******************************************************************/
+/******************************************************************/
 /******************************************************************/
 static void configure_tc(void)
 {
@@ -95,15 +151,6 @@ static void configure_tc(void)
 
     tc_init(&tc_instance, CONF_TC_INSTANCE, &config_tc);
     tc_enable(&tc_instance);
-}
-/******************************************************************/
-static void configure_tc_callbacks(void)
-{
-    tc_register_callback(
-        &tc_instance,
-        tc_callback_to_counter,
-        TC_CALLBACK_OVERFLOW);
-    tc_enable_callback(&tc_instance, TC_CALLBACK_OVERFLOW);
 }
 /******************************************************************/
 static void configure_wdt(void)
@@ -129,11 +176,36 @@ static void configure_wdt(void)
     wdt_reset_count();
 }
 /******************************************************************/
+static void configure_extint(void)
+{
+    struct extint_chan_conf eint_chan_conf;
+    extint_chan_get_config_defaults(&eint_chan_conf);
+
+    eint_chan_conf.gpio_pin           = BUTTON_0_EIC_PIN;
+    eint_chan_conf.gpio_pin_mux       = BUTTON_0_EIC_MUX;
+    eint_chan_conf.detection_criteria = EXTINT_DETECT_FALLING;
+    eint_chan_conf.filter_input_signal = true;
+    extint_chan_set_config(BUTTON_0_EIC_LINE, &eint_chan_conf);
+}
+/******************************************************************/
 static void configure_modbus(void)
 {
-		Init_Modbus();
-	
-		eMB_AddReadWriteReg(&count, 1, 2);	
+    Init_Modbus();
+}
+/******************************************************************/
+static void configure_adc(void)
+{
+    adc_get_config_defaults(&conf_adc);
+    conf_adc.clock_source = GCLK_GENERATOR_0;
+    conf_adc.reference = ADC_REFERENCE_INTVCC1;
+    conf_adc.gain_factor     = ADC_GAIN_FACTOR_1X;
+    conf_adc.clock_prescaler = ADC_CLOCK_PRESCALER_DIV16;
+    conf_adc.positive_input = ADC_POSITIVE_INPUT_PIN7;
+    conf_adc.negative_input = ADC_NEGATIVE_INPUT_GND;
+    adc_init(&adc_instance, ADC, &conf_adc);
+    adc_enable(&adc_instance);
+
+    eMB_AddReadWriteReg(&Adc_Buffer, 1, NUMBEROFADC);
 }
 /******************************************************************/
 /******************************************************************/
@@ -148,7 +220,7 @@ int main(void)
     system_init();
 
     /*Configure Modbus Lib */
-		configure_modbus();    
+    configure_modbus();
 
     /*Configures the External Interrupt*/
     configure_extint();
@@ -164,6 +236,10 @@ int main(void)
 
     /*Initialize the delay driver*/
     delay_init();
+
+    /*Configures ADC*/
+    configure_adc();
+    configure_adc_callbacks();
 
     /*Enable system interrupt*/
     system_interrupt_enable_global();
@@ -198,29 +274,3 @@ int main(void)
 /******************************************************************/
 /******************************************************************/
 /******************************************************************/
-void DelayUs(volatile uint32_t us)
-{
-    //ms >>= 3;
-    while(us--);
-}
-///**************************************/
-//int main(void)
-//{
-//    system_init();
-//    delay_init();
-
-//    while(1)
-//    {
-//        /* Is button pressed? */
-//        if(port_pin_get_input_level(BUTTON_0_PIN) == BUTTON_0_ACTIVE)
-//        {
-//            /* Yes, so turn LED on. */
-//            port_pin_set_output_level(LED_0_PIN, LED_0_ACTIVE);
-//            delay_ms(500);
-//            port_pin_set_output_level(LED_0_PIN, !LED_0_ACTIVE);
-//        }
-
-//        DelayUs(100000);
-//        port_pin_toggle_output_level(LED_0_PIN);
-//    }
-//}
