@@ -56,6 +56,8 @@
 #include <compiler.h>
 #include <status_codes.h>
 
+#include "lib_modbus.h"
+
 // From module: Delay routines
 #include <delay.h>
 
@@ -108,6 +110,9 @@
 // From module: TC - Timer Counter (Callback APIs)
 #include <tc.h>
 #include <tc_interrupt.h>
+
+// From module: TCC - Timer Counter Control (Callback APIs)
+#include <tcc.h>
 
 // From module: ADC - Analog-to-Digital Converter (Callback APIs)
 #include <adc.h>

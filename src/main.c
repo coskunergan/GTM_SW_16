@@ -7,7 +7,6 @@
  */
 
 #include <asf.h>
-#include "lib_modbus.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -26,7 +25,7 @@ typedef enum
     NUMBEROFADC
 } ADC_List_t;
 
-static uint32_t count = 0;
+static uint32_t count = 15;
 static uint16_t raw_result;
 static uint16_t Adc_Buffer[NUMBEROFADC];
 
@@ -53,16 +52,17 @@ static void update_led_state(void)
 /******************************************************************/
 static void tc_callback_to_counter(struct tc_module *const module_inst)
 {
-    if(count++ % 800 == 0)
+		count++;
+    if(count % 800 == 0)
     {
         __NOP();
     }
-    tc_set_count_value(module_inst, TC_COUNT_VALUE);
+    //tc_set_count_value(module_inst, TC_COUNT_VALUE);
 }
 /******************************************************************/
 static void extint_callback(void)
 {
-    update_led_state();
+    //update_led_state();
 }
 /******************************************************************/
 static void configure_eic_callback(void)
@@ -82,7 +82,6 @@ static void configure_tc_callbacks(void)
         TC_CALLBACK_OVERFLOW);
     tc_enable_callback(&tc_instance, TC_CALLBACK_OVERFLOW);
 }
-
 /******************************************************************/
 static void adc_complete_callback(struct adc_module *const module)
 {
@@ -146,11 +145,16 @@ static void configure_tc(void)
     struct tc_config config_tc;
 
     tc_get_config_defaults(&config_tc);
+		config_tc.clock_prescaler            = TC_CLOCK_PRESCALER_DIV64;
     config_tc.counter_size    = TC_COUNTER_SIZE_16BIT;
     config_tc.counter_16_bit.value = TC_COUNT_VALUE;
-
+    config_tc.wave_generation = TC_WAVE_GENERATION_NORMAL_PWM;
+    config_tc.pwm_channel[0].enabled = true;
+    config_tc.pwm_channel[0].pin_out = PIN_PA16F_TCC0_WO6;
+    config_tc.pwm_channel[0].pin_mux = MUX_PA16E_TC1_WO0;//MUX_PA16F_TCC0_WO6//PINMUX_PA16E_TC1_WO0;
     tc_init(&tc_instance, CONF_TC_INSTANCE, &config_tc);
     tc_enable(&tc_instance);
+		tc_set_compare_value(&tc_instance,0,32768);
 }
 /******************************************************************/
 static void configure_wdt(void)
@@ -198,14 +202,14 @@ static void configure_adc(void)
     adc_get_config_defaults(&conf_adc);
     conf_adc.clock_source = GCLK_GENERATOR_0;
     conf_adc.reference = ADC_REFERENCE_INTVCC1;
-    conf_adc.gain_factor     = ADC_GAIN_FACTOR_1X;
     conf_adc.clock_prescaler = ADC_CLOCK_PRESCALER_DIV16;
     conf_adc.positive_input = ADC_POSITIVE_INPUT_PIN7;
     conf_adc.negative_input = ADC_NEGATIVE_INPUT_GND;
     adc_init(&adc_instance, ADC, &conf_adc);
     adc_enable(&adc_instance);
 
-    eMB_AddReadWriteReg(&Adc_Buffer, 1, NUMBEROFADC);
+		eMB_AddReadWriteReg(&count, 1, 1);// TEST
+    //eMB_AddReadWriteReg(&Adc_Buffer, 1, NUMBEROFADC);
 }
 /******************************************************************/
 /******************************************************************/
@@ -230,8 +234,6 @@ int main(void)
 
     /*Configures  TC driver*/
     configure_tc();
-
-    /*Configures TC callback*/
     configure_tc_callbacks();
 
     /*Initialize the delay driver*/
@@ -245,11 +247,11 @@ int main(void)
     system_interrupt_enable_global();
 
     /*Configures PORT for LED0*/
-    port_get_config_defaults(&pin);
-    pin.direction = PORT_PIN_DIR_OUTPUT;
-    port_pin_set_config(LED0_PIN, &pin);
+//    port_get_config_defaults(&pin);
+//    pin.direction = PORT_PIN_DIR_OUTPUT;
+//    port_pin_set_config(LED0_PIN, &pin);
 
-    port_pin_set_output_level(LED0_PIN, LED0_ACTIVE);
+//    port_pin_set_output_level(LED0_PIN, LED0_ACTIVE);
 
 //    for(int i = 0; i < 3; i++)
 //    {
