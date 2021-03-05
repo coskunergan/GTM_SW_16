@@ -77,6 +77,8 @@
 // From module: Part identification macros
 #include <parts.h>
 
+#include <events.h>
+
 // From module: SERCOM Callback API
 #include <sercom.h>
 #include <sercom_interrupt.h>
@@ -113,6 +115,7 @@
 
 // From module: TCC - Timer Counter Control (Callback APIs)
 #include <tcc.h>
+
 
 // From module: ADC - Analog-to-Digital Converter (Callback APIs)
 #include <adc.h>

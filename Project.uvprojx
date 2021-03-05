@@ -312,7 +312,7 @@
           </ArmAdsMisc>
           <Cads>
             <interw>1</interw>
-            <Optim>1</Optim>
+            <Optim>2</Optim>
             <oTime>0</oTime>
             <SplitLS>0</SplitLS>
             <OneElfS>1</OneElfS>
@@ -336,7 +336,7 @@
             <v6Rtti>0</v6Rtti>
             <VariousControls>
               <MiscControls></MiscControls>
-              <Define>__CC_ARM,BOARD = SAMD10_XPLAINED_MINI,SYSTICK_MODE,EXTINT_CALLBACK_MODE,EVENTS_INTERRUPT_HOOKS_MODE,   USART_CALLBACK_MODE,  ADC_CALLBACK_MODE,  TC_ASYNC,</Define>
+              <Define>__CC_ARM,BOARD = SAMD10_XPLAINED_MINI,SYSTICK_MODE,EXTINT_CALLBACK_MODE,EVENTS_INTERRUPT_HOOKS_MODE,   USART_CALLBACK_MODE,  ADC_CALLBACK_MODE,  TC_ASYNC,TCC_ASYNC</Define>
               <Undefine></Undefine>
               <IncludePath>.\inc;.\sam0\utils;.\sam0\utils\preprocessor;.\sam0\utils\header_files;.\sam0\utils\cmsis\samd10\include;.\sam0\utils\stdio\stdio_serial;.\sam0\drivers\extint;.\sam0\drivers\system\pinmux;.\sam0\drivers\port;.\sam0\drivers\system;.\sam0\drivers\system\clock;.\sam0\drivers\system\clock\clock_samd09_d10_d11;.\sam0\drivers\extint;.\sam0\drivers\system\power\power_sam_d_r_h;.\sam0\drivers\system\clock\clock_samd09_d10_d11\module_config;.\sam0\drivers\system\reset\reset_sam_d_r_h;.\sam0\drivers\system\interrupt\system_interrupt_samd10_d11;.\sam0\drivers\sercom\usart;.\sam0\drivers\system;.\sam0\drivers\system\interrupt;.\sam0\drivers\events;.\sam0\drivers\extint\module_config;.\sam0\drivers\tc;.\sam0\drivers\adc;.\sam0\drivers\wdt;.\sam0\drivers\adc\adc_sam_d_r_h;.\sam0\drivers\sercom;.\sam0\drivers\uart;.\sam0\boards;.\sam0\services\clock;.\sam0\services\serial;.\sam0\services\delay\sam;.\modbus\port;.\modbus\modbus\rtu;.\modbus\modbus\include;.\modbus;.\sam0\drivers\tcc</IncludePath>
             </VariousControls>
@@ -408,6 +408,16 @@
           <GroupName>Driver</GroupName>
           <Files>
             <File>
+              <FileName>interrupt_sam_nvic.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\sam0\utils\interrupt\interrupt_sam_nvic.c</FilePath>
+            </File>
+            <File>
+              <FileName>system_interrupt.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\sam0\drivers\system\interrupt\system_interrupt.c</FilePath>
+            </File>
+            <File>
               <FileName>extint.c</FileName>
               <FileType>1</FileType>
               <FilePath>.\sam0\drivers\extint\extint_sam_d_r_h\extint.c</FilePath>
@@ -428,9 +438,24 @@
               <FilePath>.\sam0\drivers\adc\adc_sam_d_r_h\adc_callback.c</FilePath>
             </File>
             <File>
+              <FileName>tcc.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\sam0\drivers\tcc\tcc.c</FilePath>
+            </File>
+            <File>
+              <FileName>tcc_callback.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\sam0\drivers\tcc\tcc_callback.c</FilePath>
+            </File>
+            <File>
               <FileName>tc.c</FileName>
               <FileType>1</FileType>
               <FilePath>.\sam0\drivers\tc\tc_sam_d_r_h\tc.c</FilePath>
+            </File>
+            <File>
+              <FileName>tc_interrupt.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\sam0\drivers\tc\tc_interrupt.c</FilePath>
             </File>
             <File>
               <FileName>events.c</FileName>
@@ -453,11 +478,6 @@
               <FilePath>.\sam0\drivers\system\system.c</FilePath>
             </File>
             <File>
-              <FileName>system_interrupt.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>.\sam0\drivers\system\interrupt\system_interrupt.c</FilePath>
-            </File>
-            <File>
               <FileName>board_init.c</FileName>
               <FileType>1</FileType>
               <FilePath>.\sam0\boards\samd10_xplained_mini\board_init.c</FilePath>
@@ -478,9 +498,9 @@
               <FilePath>.\sam0\drivers\wdt\wdt.c</FilePath>
             </File>
             <File>
-              <FileName>sercom_interrupt.c</FileName>
+              <FileName>usart.c</FileName>
               <FileType>1</FileType>
-              <FilePath>.\sam0\drivers\sercom\sercom_interrupt.c</FilePath>
+              <FilePath>.\sam0\drivers\sercom\usart\usart.c</FilePath>
             </File>
             <File>
               <FileName>sercom.c</FileName>
@@ -488,9 +508,9 @@
               <FilePath>.\sam0\drivers\sercom\sercom.c</FilePath>
             </File>
             <File>
-              <FileName>usart.c</FileName>
+              <FileName>sercom_interrupt.c</FileName>
               <FileType>1</FileType>
-              <FilePath>.\sam0\drivers\sercom\usart\usart.c</FilePath>
+              <FilePath>.\sam0\drivers\sercom\sercom_interrupt.c</FilePath>
             </File>
             <File>
               <FileName>usart_interrupt.c</FileName>
@@ -498,24 +518,9 @@
               <FilePath>.\sam0\drivers\sercom\usart\usart_interrupt.c</FilePath>
             </File>
             <File>
-              <FileName>tc_interrupt.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>.\sam0\drivers\tc\tc_interrupt.c</FilePath>
-            </File>
-            <File>
               <FileName>systick_counter.c</FileName>
               <FileType>1</FileType>
               <FilePath>.\src\systick_counter.c</FilePath>
-            </File>
-            <File>
-              <FileName>interrupt_sam_nvic.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>.\sam0\utils\interrupt\interrupt_sam_nvic.c</FilePath>
-            </File>
-            <File>
-              <FileName>tcc.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>.\sam0\drivers\tcc\tcc.c</FilePath>
             </File>
           </Files>
         </Group>
