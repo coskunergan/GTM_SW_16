@@ -28,8 +28,7 @@ typedef enum
 #define count  Adc_Buffer[0]
 static uint16_t raw_result, counter;
 static uint16_t Adc_Buffer[NUMBEROFADC];
-static uint8_t overflow_count = 0;
-static bool phase_up = true;
+static volatile bool phase_up = true;
 
 static struct tc_module tc_instance;
 static struct tcc_module tcc_instance;
@@ -58,101 +57,86 @@ static void tc_callback_to_counter(struct tc_module *const module_inst)
     //tc_set_count_value(module_inst, TC_COUNT_VALUE);
 }
 /******************************************************************/
-static void tcc_callback_to_ch0(struct tc_module *const module_inst)
+static void tcc_callback_to_ch2(struct tc_module *const module_inst)
 {
-	//	tcc_set_compare_value(&tcc_instance, 2, Adc_Buffer[1] + 5000);
+    if(phase_up)
+    {
+        TCC0->WAVE.reg |= TCC_WAVE_POL(4);
+        tcc_set_compare_value(&tcc_instance, 2, Adc_Buffer[1] + 5000);
+    }
+    else
+    {
+        TCC0->WAVE.reg &= ~TCC_WAVE_POL(4);
+        tcc_set_compare_value(&tcc_instance, 2, Adc_Buffer[1] - 5000);
+    }
+}
+/******************************************************************/
+static void tcc_callback_to_ch3(struct tc_module *const module_inst)
+{
+    if(phase_up)
+    {
+        TCC0->WAVE.reg |= TCC_WAVE_POL(8);
+        tcc_set_compare_value(&tcc_instance, 3, Adc_Buffer[2] + 5000);
+    }
+    else
+    {
+        TCC0->WAVE.reg &= ~TCC_WAVE_POL(8);
+        tcc_set_compare_value(&tcc_instance, 3, Adc_Buffer[2] - 5000);
+    }
 }
 /******************************************************************/
 static void tcc_callback_to_overflow(struct tc_module *const module_inst)
 {
-
-    overflow_count++;
-    // if(overflow_count == 2)
-    {
-        //tcc_set_compare_value(&tcc_instance, 0, 0);
-        //tcc_set_compare_value(&tcc_instance, 1, 0);
-    }
-
     count += 100;
     phase_up = !phase_up;
-    if(phase_up)
-    {
-        //TCC0->WAVE.reg |= TCC_WAVE_POL(TCC_WAVE_POLARITY_1);
-        //while(TCC0->SYNCBUSY.reg  & (TCC_SYNCBUSY_CC0)) {}
-        //TCC0->WAVE.reg |= TCC_WAVE_POL(2);
-        //while(TCC0->SYNCBUSY.reg  & (TCC_SYNCBUSY_CC1)) {}
-    }
 }
 /******************************************************************/
 static void extint_0_callback(void)
 {
     count++;
-    overflow_count = 0;
-
     Adc_Buffer[1] = tcc_get_capture_value(&tcc_instance, TCC_MATCH_CAPTURE_CHANNEL_1);
 
-//    if(phase_up)
-//    {
-//        if(((uint32_t)Adc_Buffer[1] + 5000) <= 0xFFFF)
-//        {
-            //TCC0->WAVE.reg |= TCC_WAVE_POL(4);
-            //while(TCC0->SYNCBUSY.reg  & (TCC_SYNCBUSY_CC2)) {}
-            //tcc_set_compare_value(&tcc_instance, 2, Adc_Buffer[1] + 1000);
-//        }
-//        else
-//        {
-
-//        }
-//    }
-//    else
-//    {
-//        if(((uint32_t)Adc_Buffer[1] - 5000) <= 0xFFFF)
-//        {
-//            TCC0->WAVE.reg &= ~TCC_WAVE_POL(4);
-//            while(TCC0->SYNCBUSY.reg  & (TCC_SYNCBUSY_CC0)) {}
-//            tcc_set_compare_value(&tcc_instance, 2, Adc_Buffer[1] - 5000);
-//        }
-//        else
-//        {
-
-//        }
-//    }
+    if(phase_up)
+    {
+        if((uint32_t)Adc_Buffer[1] + 100 < 0xFFFF)
+        {
+            TCC0->WAVE.reg &= ~TCC_WAVE_POL(4);
+            tcc_set_compare_value(&tcc_instance, 2, Adc_Buffer[1] + 100);
+        }
+        else
+        {
+            tcc_set_compare_value(&tcc_instance, 2, 0xFFFF - ((Adc_Buffer[1] + 100) - 0xFFFF));
+        }
+    }
+    else
+    {
+        if(Adc_Buffer[1] > 100)
+        {
+            TCC0->WAVE.reg |= TCC_WAVE_POL(4);
+            tcc_set_compare_value(&tcc_instance, 2, Adc_Buffer[1] - 100);
+        }
+        else
+        {
+            tcc_set_compare_value(&tcc_instance, 2, 100 - Adc_Buffer[1]);
+        }
+    }
 }
 /******************************************************************/
 static void extint_1_callback(void)
 {
     count++;
-
-    overflow_count = 0;
-
     Adc_Buffer[2] = tcc_get_capture_value(&tcc_instance, TCC_MATCH_CAPTURE_CHANNEL_0);
 
-//    if(phase_up)
-//    {
-//        if(((uint32_t)Adc_Buffer[2] + 5000) <= 0xFFFF)
-//        {
-//            TCC0->WAVE.reg |= TCC_WAVE_POL(8);
-//            while(TCC0->SYNCBUSY.reg  & (TCC_SYNCBUSY_CC1)) {}
-//            tcc_set_compare_value(&tcc_instance, 3, Adc_Buffer[2] + 5000);
-//        }
-//        else
-//        {
-
-//        }
-//    }
-//    else
-//    {
-//        if(((uint32_t)Adc_Buffer[2] - 5000) <= 0xFFFF)
-//        {
-//            TCC0->WAVE.reg &= ~TCC_WAVE_POL(8);
-//            while(TCC0->SYNCBUSY.reg  & (TCC_SYNCBUSY_CC1)) {}
-//            tcc_set_compare_value(&tcc_instance, 3, Adc_Buffer[2] - 5000);
-//        }
-//        else
-//        {
-
-//        }
-//    }
+    if(phase_up)
+    {
+        TCC0->WAVE.reg &= ~TCC_WAVE_POL(8);
+        tcc_set_compare_value(&tcc_instance, 3, Adc_Buffer[2] + 100);
+    }
+    else
+    {
+        TCC0->WAVE.reg |= TCC_WAVE_POL(8);
+        tcc_set_compare_value(&tcc_instance, 3, Adc_Buffer[2] - 100);
+    }
 }
 /******************************************************************/
 static void configure_tc_callbacks(void)
@@ -228,37 +212,37 @@ static void configure_tcc(void)
     tcc_get_config_defaults(&config_tcc, TCC0);
     config_tcc.double_buffering_enabled  = false;
     config_tcc.compare.wave_polarity[0] = TCC_WAVE_POLARITY_1;
-    config_tcc.compare.wave_polarity[1] = TCC_WAVE_POLARITY_1;	
+    config_tcc.compare.wave_polarity[1] = TCC_WAVE_POLARITY_1;
     config_tcc.compare.wave_polarity[2] = TCC_WAVE_POLARITY_1;
     config_tcc.compare.wave_polarity[3] = TCC_WAVE_POLARITY_1;
     config_tcc.counter.clock_prescaler = TCC_CLOCK_PRESCALER_DIV1024;
     config_tcc.counter.period = 0xFFFF;
-		config_tcc.compare.match[0] = 5000;	
-		config_tcc.compare.match[1] = 5000;	
-		config_tcc.compare.match[2] = 5000;	
-		config_tcc.compare.match[3] = 5000;	
-    config_tcc.compare.wave_generation = TCC_WAVE_GENERATION_DOUBLE_SLOPE_BOTH;//TCC_WAVE_GENERATION_DOUBLE_SLOPE_BOTH;
-    config_tcc.compare.channel_function[0] = TCC_CHANNEL_FUNCTION_CAPTURE;
-		config_tcc.pins.enable_wave_out_pin[0] = false;
-    config_tcc.compare.channel_function[1] = TCC_CHANNEL_FUNCTION_CAPTURE;
-		config_tcc.pins.enable_wave_out_pin[1] = false;
-		//config_tcc.compare.channel_function[2] = TCC_CHANNEL_FUNCTION_CAPTURE;	
-    config_tcc.pins.enable_wave_out_pin[2] = true;	
-		//config_tcc.compare.channel_function[3] = TCC_CHANNEL_FUNCTION_CAPTURE;
-    config_tcc.pins.enable_wave_out_pin[3] = true;
-    //config_tcc.compare.channel_function[2] = TCC_CHANNEL_FUNCTION_CAPTURE;
-    //config_tcc.pins.enable_wave_out_pin[2] = false;
+    config_tcc.compare.match[TCC_MATCH_CAPTURE_CHANNEL_0] = 0;
+    config_tcc.compare.match[TCC_MATCH_CAPTURE_CHANNEL_1] = 0;
+    config_tcc.compare.match[TCC_MATCH_CAPTURE_CHANNEL_2] = 0;
+    config_tcc.compare.match[TCC_MATCH_CAPTURE_CHANNEL_3] = 0;
+    config_tcc.compare.wave_generation = TCC_WAVE_GENERATION_DOUBLE_SLOPE_CRITICAL;
+    config_tcc.compare.channel_function[TCC_MATCH_CAPTURE_CHANNEL_0] = TCC_CHANNEL_FUNCTION_CAPTURE;
+    config_tcc.pins.enable_wave_out_pin[TCC_MATCH_CAPTURE_CHANNEL_0] = false;
+    config_tcc.compare.channel_function[TCC_MATCH_CAPTURE_CHANNEL_1] = TCC_CHANNEL_FUNCTION_CAPTURE;
+    config_tcc.pins.enable_wave_out_pin[TCC_MATCH_CAPTURE_CHANNEL_1] = false;
+    //config_tcc.compare.channel_function[TCC_MATCH_CAPTURE_CHANNEL_2] = TCC_CHANNEL_FUNCTION_CAPTURE;
+    config_tcc.pins.enable_wave_out_pin[TCC_MATCH_CAPTURE_CHANNEL_2] = true;
+    //config_tcc.compare.channel_function[TCC_MATCH_CAPTURE_CHANNEL_3] = TCC_CHANNEL_FUNCTION_CAPTURE;
+    config_tcc.pins.enable_wave_out_pin[TCC_MATCH_CAPTURE_CHANNEL_3] = true;
 
-    config_tcc.pins.wave_out_pin[2] = PIN_PA08F_TCC0_WO4;
-    config_tcc.pins.wave_out_pin_mux[2] = MUX_PA08F_TCC0_WO4;
-    config_tcc.pins.wave_out_pin[3] = PIN_PA25F_TCC0_WO5;
-    config_tcc.pins.wave_out_pin_mux[3] = MUX_PA25F_TCC0_WO5;
+    config_tcc.pins.wave_out_pin[TCC_CHANNEL_NUM_2] = PIN_PA08E_TCC0_WO2;
+    config_tcc.pins.wave_out_pin_mux[TCC_CHANNEL_NUM_2] = MUX_PA08E_TCC0_WO2;
+    config_tcc.pins.wave_out_pin[TCC_CHANNEL_NUM_3] = PIN_PA25E_TCC0_WO3;
+    config_tcc.pins.wave_out_pin_mux[TCC_CHANNEL_NUM_3] = MUX_PA25E_TCC0_WO3;
     tcc_init(&tcc_instance, TCC0, &config_tcc);
 
     tcc_register_callback(&tcc_instance, tcc_callback_to_overflow, TCC_CALLBACK_OVERFLOW);
     tcc_enable_callback(&tcc_instance, TCC_CALLBACK_OVERFLOW);
-    //tcc_register_callback(&tcc_instance, tcc_callback_to_ch0, TCC_CALLBACK_CHANNEL_2);
-    //tcc_enable_callback(&tcc_instance, TCC_CALLBACK_CHANNEL_2);
+    tcc_register_callback(&tcc_instance, tcc_callback_to_ch2, TCC_CALLBACK_CHANNEL_2);
+    tcc_enable_callback(&tcc_instance, TCC_CALLBACK_CHANNEL_2);
+    tcc_register_callback(&tcc_instance, tcc_callback_to_ch3, TCC_CALLBACK_CHANNEL_3);
+    tcc_enable_callback(&tcc_instance, TCC_CALLBACK_CHANNEL_3);
 
 //    struct tcc_events tcc_events =
 //    {
@@ -299,18 +283,18 @@ static void configure_tcc(void)
     memset(&event_res, 0, sizeof(struct events_resource));
     /* Configure channel */
     events_get_config_defaults(&config);
-    config.generator      = EVSYS_ID_GEN_EIC_EXTINT_4;
+    config.generator      = EVSYS_ID_GEN_EIC_EXTINT_4;  // sag PA25 ex4
     config.edge_detect    = EVENTS_EDGE_DETECT_NONE;
     config.path           = EVENTS_PATH_ASYNCHRONOUS;
     events_allocate(&event_res, &config);
 
-    /* Configure user */config_tcc.compare.match[0] = 5000;	
+    /* Configure user */
     events_attach_user(&event_res, EVSYS_ID_USER_TCC0_MC_0);
 
     memset(&event_res, 0, sizeof(struct events_resource));
 
     events_get_config_defaults(&config);
-    config.generator      = EVSYS_ID_GEN_EIC_EXTINT_7;
+    config.generator      = EVSYS_ID_GEN_EIC_EXTINT_7; // sol PA8 ex7
     config.edge_detect    = EVENTS_EDGE_DETECT_NONE;
     config.path           = EVENTS_PATH_ASYNCHRONOUS;
     events_allocate(&event_res, &config);
