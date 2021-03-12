@@ -25,8 +25,8 @@ typedef enum
     NUMBEROFADC
 } ADC_List_t;
 
-#define PWM_WIDTH         2 // 256 dan k¨¹?¨¹k olamaz!
-#define PWM_START_DELAY   1
+#define PWM_WIDTH         3000 // 256 dan k¨¹?¨¹k olamaz!
+#define PWM_START_DELAY   1000
 #define PWM_PERIOD        0xFFFF
 
 #define TCC_CHANNEL_A          1
@@ -61,13 +61,13 @@ static struct tcc_module tcc_instance;
 static struct adc_module adc_instance;
 static struct adc_config conf_adc;
 
-static volatile uint32_t *outclr=0x41004414;
-static volatile uint32_t *outset=0x41004418;
-static volatile uint32_t *toggle=0x4100441C;
-static volatile uint32_t *pinget=0x41004420;
+static volatile uint32_t *outclr = 0x41004414;
+static volatile uint32_t *outset = 0x41004418;
+static volatile uint32_t *toggle = 0x4100441C;
+static volatile uint32_t *pinget = 0x41004420;
 
 #define PIN_HIGH(pin)  		(*outset = pin)
-#define PIN_LOW(pin)  		(*outclr = pin) 
+#define PIN_LOW(pin)  		(*outclr = pin)
 #define PIN_TOGGLE(pin)  	(*toggle = pin)
 #define PIN_GET(pin)  	  ((*pinget & pin) == pin)
 
@@ -108,56 +108,54 @@ static void tc_callback_to_chA(struct tc_module *const module_inst)
     //     tcc_set_compare_value(&tcc_instance, 0, Adc_Buffer[1] - 10000);
     // }
 }
-
 /******************************************************************/
 static void tc_callback_to_chB(struct tc_module *const module_inst)
-{    
-    PIN_HIGH(PORT_PA16);
+{
 
-    if(pulse_on_A)
-    {
-        pulse_on_A = false;
-        if((TCC0->CTRLBCLR.reg & 0x1) == 0)
-        {
-            if((Start_B + Pulse_Width_B) <= PWM_PERIOD)
-            {
-                TCC0->WAVE.reg |= TCC_WAVE_POL(1 << TCC_CHANNEL_B); // ok
-                Stop_B = (Start_B + Pulse_Width_B);
-                TCC0->CC[TCC_CHANNEL_B + 2].reg = 0;
-                TCC0->CC[TCC_CHANNEL_B].reg = Stop_B;
-            }
-            else
-            {
-                TCC0->WAVE.reg &= ~TCC_WAVE_POL(1 << TCC_CHANNEL_B);// ?? test
-                Stop_B = PWM_PERIOD - ((Start_B + Pulse_Width_B) % PWM_PERIOD);
-                TCC0->CC[TCC_CHANNEL_B].reg = 0;
-                TCC0->CC[TCC_CHANNEL_B + 2].reg = Stop_B;
-            }
-        }
-        else
-        {
-            if(Start_B >= Pulse_Width_B)
-            {
-                TCC0->WAVE.reg &= ~TCC_WAVE_POL(1 << TCC_CHANNEL_B); // ok
-                Stop_B = (Start_B - Pulse_Width_B);
-                TCC0->CC[TCC_CHANNEL_B].reg = PWM_PERIOD;
-                TCC0->CC[TCC_CHANNEL_B + 2].reg = Stop_B;
-            }
-            else
-            {
-                TCC0->WAVE.reg |= TCC_WAVE_POL(1 << TCC_CHANNEL_B);// ?? test
-                Stop_B = (Pulse_Width_B - Start_B);
-                TCC0->CC[TCC_CHANNEL_B + 2].reg = PWM_PERIOD;
-                TCC0->CC[TCC_CHANNEL_B] .reg = Stop_B;
-            }
-        }
-        TC1->COUNT16.CC[TC_CHANNEL_B].reg =	(uint16_t)(TC1->COUNT16.COUNT.reg + Pulse_Width_B) % PWM_PERIOD;
-    }
-    else
-    {
-        TCC0->WAVE.reg &= ~TCC_WAVE_POL(1 << TCC_CHANNEL_B);
-    }
-    PIN_LOW(PORT_PA16);    
+    // if(pulse_on_A)
+    // {
+    //     pulse_on_A = false;
+    //     if((TCC0->CTRLBCLR.reg & 0x1) == 0)
+    //     {
+    //         if((Start_B + Pulse_Width_B) <= PWM_PERIOD)
+    //         {
+    //             TCC0->WAVE.reg |= TCC_WAVE_POL(1 << TCC_CHANNEL_B); // ok
+    //             Stop_B = (Start_B + Pulse_Width_B);
+    //             TCC0->CC[TCC_CHANNEL_B + 2].reg = 0;
+    //             TCC0->CC[TCC_CHANNEL_B].reg = Stop_B;
+    //         }
+    //         else
+    //         {
+    //             TCC0->WAVE.reg &= ~TCC_WAVE_POL(1 << TCC_CHANNEL_B);// ?? test
+    //             Stop_B = PWM_PERIOD - ((Start_B + Pulse_Width_B) % PWM_PERIOD);
+    //             TCC0->CC[TCC_CHANNEL_B].reg = 0;
+    //             TCC0->CC[TCC_CHANNEL_B + 2].reg = Stop_B;
+    //         }
+    //     }
+    //     else
+    //     {
+    //         if(Start_B >= Pulse_Width_B)
+    //         {
+    //             TCC0->WAVE.reg &= ~TCC_WAVE_POL(1 << TCC_CHANNEL_B); // ok
+    //             Stop_B = (Start_B - Pulse_Width_B);
+    //             TCC0->CC[TCC_CHANNEL_B].reg = PWM_PERIOD;
+    //             TCC0->CC[TCC_CHANNEL_B + 2].reg = Stop_B;
+    //         }
+    //         else
+    //         {
+    //             TCC0->WAVE.reg |= TCC_WAVE_POL(1 << TCC_CHANNEL_B);// ?? test
+    //             Stop_B = (Pulse_Width_B - Start_B);
+    //             TCC0->CC[TCC_CHANNEL_B + 2].reg = PWM_PERIOD;
+    //             TCC0->CC[TCC_CHANNEL_B] .reg = Stop_B;
+    //         }
+    //     }
+    //     TC1->COUNT16.CC[TC_CHANNEL_B].reg =	(uint16_t)(TC1->COUNT16.COUNT.reg + Pulse_Width_B) % PWM_PERIOD;
+    // }
+    // else
+    // {
+    //     TCC0->WAVE.reg &= ~TCC_WAVE_POL(1 << TCC_CHANNEL_B);
+    // }
+
 }
 /******************************************************************/
 static void tcc_callback_to_overflow(struct tc_module *const module_inst)
@@ -166,10 +164,25 @@ static void tcc_callback_to_overflow(struct tc_module *const module_inst)
     // phase_up = !phase_up;
 }
 /******************************************************************/
+static void tcc_callback_to_chB(struct tcc_module *const module_inst)
+{   
+    PIN_HIGH(PORT_PA16); 
+    if(pulse_on_A)
+    {
+        pulse_on_A = false;
+        TCC0->WAVE.reg &= ~TCC_WAVE_POL(1 << TCC_CHANNEL_B);
+        TCC0->CC[TCC_CHANNEL_B].reg = ((Start_B + Pulse_Width_B) % PWM_PERIOD);
+    }
+    else
+    {
+        TCC0->CC[TCC_CHANNEL_B].reg = PWM_PERIOD + 1;
+        TCC0->WAVE.reg |= TCC_WAVE_POL(1 << TCC_CHANNEL_B); // ok
+    }
+    PIN_LOW(PORT_PA16);
+}
+/******************************************************************/
 // void senkron(void)
 // {
-
-
 //     while(TCC0->SYNCBUSY.reg & (TCC_SYNCBUSY_WAVE | TCC_SYNCBUSY_WAVEB))
 //     {
 //         /* Wait for sync */
@@ -192,49 +205,12 @@ static void extint_B_callback(void)
 
     Capture_B = TCC0->CC[TCC_CAPTURE_CHANNEL_B].reg;
 
-    //while(TCC0->SYNCBUSY.reg  & (TCC_SYNCBUSY_CC0 << TCC_CHANNEL_B)) {} //only for lower than 96MHz timer clock
+    Start_B = (Capture_B + PWM_START_DELAY) % PWM_PERIOD;
 
-    if((TCC0->CTRLBCLR.reg & 0x1) == 0) // direction up ?
-    {
-        if(Capture_B <= (PWM_PERIOD - PWM_START_DELAY))
-        {
-            TCC0->WAVE.reg &= ~TCC_WAVE_POL(1 << TCC_CHANNEL_B); // ok
-            Start_B = Capture_B + PWM_START_DELAY;
-            TCC0->CC[TCC_CHANNEL_B + 2].reg = 0;
-            TCC0->CC[TCC_CHANNEL_B].reg = Start_B;
-        }
-        else
-        {
-            TCC0->WAVE.reg |= TCC_WAVE_POL(1 << TCC_CHANNEL_B);// ?? test
-            Start_B = PWM_PERIOD - (Start_B - PWM_PERIOD);
-            TCC0->CC[TCC_CHANNEL_B].reg = 0;
-            TCC0->CC[TCC_CHANNEL_B + 2].reg = Start_B;
-        }
-    }
-    else
-    {
-        if(Capture_B >= PWM_START_DELAY)
-        {
-            TCC0->WAVE.reg |= TCC_WAVE_POL(1 << TCC_CHANNEL_B); // ok
-            Start_B = Capture_B - PWM_START_DELAY;
-            TCC0->CC[TCC_CHANNEL_B].reg = PWM_PERIOD;
-            TCC0->CC[TCC_CHANNEL_B + 2].reg = Start_B;
-        }
-        else
-        {
-            TCC0->WAVE.reg &= ~TCC_WAVE_POL(1 << TCC_CHANNEL_B); // ?? test
-            Start_B = PWM_START_DELAY - Capture_B;
-            TCC0->CC[TCC_CHANNEL_B + 2].reg = PWM_PERIOD;
-            TCC0->CC[TCC_CHANNEL_B].reg = Start_B;
-        }
-    }
+    TCC0->CC[TCC_CHANNEL_B].reg = Start_B;
 
     pulse_on_A = true;
-    
-    TC1->COUNT16.CC[TC_CHANNEL_B].reg =	(uint16_t)(TC1->COUNT16.COUNT.reg + (Pulse_Width_B / 2) + PWM_START_DELAY) % PWM_PERIOD;
 
-    Adc_Buffer[1] = Capture_B;// debug
-    count++; // debug
     PIN_LOW(PORT_PA16);
 }
 /******************************************************************/
@@ -317,18 +293,19 @@ static void configure_tcc(void)
 
     tcc_reset(&tcc_instance);
     tcc_get_config_defaults(&config_tcc, TCC0);
+    config_tcc.counter.clock_source           = GCLK_GENERATOR_0;
     config_tcc.double_buffering_enabled  = false;
-    config_tcc.compare.wave_polarity[0] = TCC_WAVE_POLARITY_0;
-    config_tcc.compare.wave_polarity[1] = TCC_WAVE_POLARITY_0;
-    config_tcc.compare.wave_polarity[2] = TCC_WAVE_POLARITY_0;
-    config_tcc.compare.wave_polarity[3] = TCC_WAVE_POLARITY_0;
-    config_tcc.counter.clock_prescaler = TCC_CLOCK_PRESCALER_DIV1024;
+    config_tcc.compare.wave_polarity[0] = TCC_WAVE_POLARITY_1;
+    config_tcc.compare.wave_polarity[1] = TCC_WAVE_POLARITY_1;
+    config_tcc.compare.wave_polarity[2] = TCC_WAVE_POLARITY_1;
+    config_tcc.compare.wave_polarity[3] = TCC_WAVE_POLARITY_1;
+    config_tcc.counter.clock_prescaler = TCC_CLOCK_PRESCALER_DIV1;
     config_tcc.counter.period = 0xFFFF;
     config_tcc.compare.match[TCC_MATCH_CAPTURE_CHANNEL_0] = 0xFFFF;
     config_tcc.compare.match[TCC_MATCH_CAPTURE_CHANNEL_1] = 0xFFFF;
     config_tcc.compare.match[TCC_MATCH_CAPTURE_CHANNEL_2] = 0xFFFF;
     config_tcc.compare.match[TCC_MATCH_CAPTURE_CHANNEL_3] = 0xFFFF;
-    config_tcc.compare.wave_generation = TCC_WAVE_GENERATION_DOUBLE_SLOPE_CRITICAL;
+    config_tcc.compare.wave_generation = TCC_WAVE_GENERATION_SINGLE_SLOPE_PWM;
     config_tcc.compare.channel_function[TCC_MATCH_CAPTURE_CHANNEL_0] = TCC_CHANNEL_FUNCTION_COMPARE;
     config_tcc.pins.enable_wave_out_pin[TCC_MATCH_CAPTURE_CHANNEL_0] = true;
     config_tcc.compare.channel_function[TCC_MATCH_CAPTURE_CHANNEL_1] = TCC_CHANNEL_FUNCTION_COMPARE;
@@ -346,6 +323,9 @@ static void configure_tcc(void)
 
     tcc_register_callback(&tcc_instance, tcc_callback_to_overflow, TCC_CALLBACK_OVERFLOW);
     tcc_enable_callback(&tcc_instance, TCC_CALLBACK_OVERFLOW);
+
+    tcc_register_callback(&tcc_instance, tcc_callback_to_chB, TCC_CALLBACK_CHANNEL_0);
+    tcc_enable_callback(&tcc_instance, TCC_CALLBACK_CHANNEL_0);
 
     struct tcc_events events;
     memset(&events, 0, sizeof(struct tcc_events));
@@ -483,7 +463,8 @@ static void configure_adc(void)
     adc_enable(&adc_instance);
 
     eMB_AddReadWriteReg(&counter, 1, 1);
-    eMB_AddReadWriteReg(&Adc_Buffer, 2, NUMBEROFADC);
+    eMB_AddReadWriteReg(&Capture_B, 2, 1);
+    //eMB_AddReadWriteReg(&Adc_Buffer, 2, NUMBEROFADC);
 }
 /******************************************************************/
 /******************************************************************/
