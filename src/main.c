@@ -25,9 +25,8 @@ typedef enum
     NUMBEROFADC
 } ADC_List_t;
 
-#define PWM_WIDTH         5000
-#define PWM_START_DELAY   5000
-#define TIMER_GAP_DELAY   10
+#define PWM_WIDTH         2 // 256 dan k¨¹?¨¹k olamaz!
+#define PWM_START_DELAY   1
 #define PWM_PERIOD        0xFFFF
 
 #define TCC_CHANNEL_A          1
@@ -41,7 +40,10 @@ typedef enum
 static uint16_t raw_result, counter;
 static uint16_t Adc_Buffer[NUMBEROFADC];
 
+
 static volatile bool phase_up = true;
+static volatile bool pulse_on_A = false;
+
 static volatile uint32_t Capture_A;
 static volatile uint32_t Capture_B;
 
@@ -59,6 +61,24 @@ static struct tcc_module tcc_instance;
 static struct adc_module adc_instance;
 static struct adc_config conf_adc;
 
+static volatile uint32_t *outclr=0x41004414;
+static volatile uint32_t *outset=0x41004418;
+static volatile uint32_t *toggle=0x4100441C;
+static volatile uint32_t *pinget=0x41004420;
+
+#define PIN_HIGH(pin)  		(*outset = pin)
+#define PIN_LOW(pin)  		(*outclr = pin) 
+#define PIN_TOGGLE(pin)  	(*toggle = pin)
+#define PIN_GET(pin)  	  ((*pinget & pin) == pin)
+
+void delay(void)
+{
+    volatile uint32_t t = 0;
+    for(t = 0; t < 10000; t++)
+    {
+        __NOP();
+    }
+}
 /******************************************************************/
 /******************************************************************/
 /******************************************************************/
@@ -91,41 +111,53 @@ static void tc_callback_to_chA(struct tc_module *const module_inst)
 
 /******************************************************************/
 static void tc_callback_to_chB(struct tc_module *const module_inst)
-{
-    if((TCC0->CTRLBCLR.reg & 0x1) == 0)
+{    
+    PIN_HIGH(PORT_PA16);
+
+    if(pulse_on_A)
     {
-        if((Start_B + Pulse_Width_B) <= PWM_PERIOD)
+        pulse_on_A = false;
+        if((TCC0->CTRLBCLR.reg & 0x1) == 0)
         {
-            TCC0->WAVE.reg |= TCC_WAVE_POL(1 << TCC_CHANNEL_B); // ok
-            Stop_B = (Start_B + Pulse_Width_B);
-            tcc_set_compare_value(&tcc_instance, TCC_CHANNEL_B, Stop_B);            
+            if((Start_B + Pulse_Width_B) <= PWM_PERIOD)
+            {
+                TCC0->WAVE.reg |= TCC_WAVE_POL(1 << TCC_CHANNEL_B); // ok
+                Stop_B = (Start_B + Pulse_Width_B);
+                TCC0->CC[TCC_CHANNEL_B + 2].reg = 0;
+                TCC0->CC[TCC_CHANNEL_B].reg = Stop_B;
+            }
+            else
+            {
+                TCC0->WAVE.reg &= ~TCC_WAVE_POL(1 << TCC_CHANNEL_B);// ?? test
+                Stop_B = PWM_PERIOD - ((Start_B + Pulse_Width_B) % PWM_PERIOD);
+                TCC0->CC[TCC_CHANNEL_B].reg = 0;
+                TCC0->CC[TCC_CHANNEL_B + 2].reg = Stop_B;
+            }
         }
         else
         {
-            TCC0->WAVE.reg &= ~TCC_WAVE_POL(1 << TCC_CHANNEL_B);// ?? test
-            Stop_B = PWM_PERIOD - ((Start_B + Pulse_Width_B) % PWM_PERIOD);
-            tcc_set_compare_value(&tcc_instance, TCC_CHANNEL_B, 0);// ignore
-            tcc_set_compare_value(&tcc_instance, TCC_CHANNEL_B + 2, Stop_B);
+            if(Start_B >= Pulse_Width_B)
+            {
+                TCC0->WAVE.reg &= ~TCC_WAVE_POL(1 << TCC_CHANNEL_B); // ok
+                Stop_B = (Start_B - Pulse_Width_B);
+                TCC0->CC[TCC_CHANNEL_B].reg = PWM_PERIOD;
+                TCC0->CC[TCC_CHANNEL_B + 2].reg = Stop_B;
+            }
+            else
+            {
+                TCC0->WAVE.reg |= TCC_WAVE_POL(1 << TCC_CHANNEL_B);// ?? test
+                Stop_B = (Pulse_Width_B - Start_B);
+                TCC0->CC[TCC_CHANNEL_B + 2].reg = PWM_PERIOD;
+                TCC0->CC[TCC_CHANNEL_B] .reg = Stop_B;
+            }
         }
+        TC1->COUNT16.CC[TC_CHANNEL_B].reg =	(uint16_t)(TC1->COUNT16.COUNT.reg + Pulse_Width_B) % PWM_PERIOD;
     }
     else
     {
-        if(Start_B >= Pulse_Width_B)
-        {
-            TCC0->WAVE.reg &= ~TCC_WAVE_POL(1 << TCC_CHANNEL_B); // ok
-            Stop_B = (Start_B - Pulse_Width_B);
-            tcc_set_compare_value(&tcc_instance, TCC_CHANNEL_B, PWM_PERIOD);// ignore
-            tcc_set_compare_value(&tcc_instance, TCC_CHANNEL_B + 2, Stop_B);
-        }
-        else
-        {
-            TCC0->WAVE.reg |= TCC_WAVE_POL(1 << TCC_CHANNEL_B);// ?? test
-            Stop_B = (Pulse_Width_B - Start_B);
-            tcc_set_compare_value(&tcc_instance, TCC_CHANNEL_B + 2, PWM_PERIOD); // ignore
-            tcc_set_compare_value(&tcc_instance, TCC_CHANNEL_B, Stop_B);
-        }
+        TCC0->WAVE.reg &= ~TCC_WAVE_POL(1 << TCC_CHANNEL_B);
     }
-
+    PIN_LOW(PORT_PA16);    
 }
 /******************************************************************/
 static void tcc_callback_to_overflow(struct tc_module *const module_inst)
@@ -134,10 +166,33 @@ static void tcc_callback_to_overflow(struct tc_module *const module_inst)
     // phase_up = !phase_up;
 }
 /******************************************************************/
+// void senkron(void)
+// {
+
+
+//     while(TCC0->SYNCBUSY.reg & (TCC_SYNCBUSY_WAVE | TCC_SYNCBUSY_WAVEB))
+//     {
+//         /* Wait for sync */
+//     }
+
+//     while(TCC0->SYNCBUSY.reg & TCC_SYNCBUSY_COUNT)
+//     {
+//         /* Wait for sync */
+//     }
+//     while(TCC0->SYNCBUSY.reg & (
+//                 (TCC_SYNCBUSY_CC0 | TCC_SYNCBUSY_CCB0) << 0))
+//     {
+//         /* Wait for sync */
+//     }
+// }
+/******************************************************************/
 static void extint_B_callback(void)
 {
-    Capture_B=0;
-    Capture_B = tcc_get_capture_value(&tcc_instance, TCC_CAPTURE_CHANNEL_B) % PWM_PERIOD;
+    PIN_HIGH(PORT_PA16);
+
+    Capture_B = TCC0->CC[TCC_CAPTURE_CHANNEL_B].reg;
+
+    //while(TCC0->SYNCBUSY.reg  & (TCC_SYNCBUSY_CC0 << TCC_CHANNEL_B)) {} //only for lower than 96MHz timer clock
 
     if((TCC0->CTRLBCLR.reg & 0x1) == 0) // direction up ?
     {
@@ -145,15 +200,15 @@ static void extint_B_callback(void)
         {
             TCC0->WAVE.reg &= ~TCC_WAVE_POL(1 << TCC_CHANNEL_B); // ok
             Start_B = Capture_B + PWM_START_DELAY;
-            tcc_set_compare_value(&tcc_instance, TCC_CHANNEL_B + 2, 0);// ignore
-            tcc_set_compare_value(&tcc_instance, TCC_CHANNEL_B, Start_B);
+            TCC0->CC[TCC_CHANNEL_B + 2].reg = 0;
+            TCC0->CC[TCC_CHANNEL_B].reg = Start_B;
         }
         else
         {
             TCC0->WAVE.reg |= TCC_WAVE_POL(1 << TCC_CHANNEL_B);// ?? test
             Start_B = PWM_PERIOD - (Start_B - PWM_PERIOD);
-            tcc_set_compare_value(&tcc_instance, TCC_CHANNEL_B, 0); // ignore
-            tcc_set_compare_value(&tcc_instance, TCC_CHANNEL_B + 2, Start_B);
+            TCC0->CC[TCC_CHANNEL_B].reg = 0;
+            TCC0->CC[TCC_CHANNEL_B + 2].reg = Start_B;
         }
     }
     else
@@ -162,22 +217,25 @@ static void extint_B_callback(void)
         {
             TCC0->WAVE.reg |= TCC_WAVE_POL(1 << TCC_CHANNEL_B); // ok
             Start_B = Capture_B - PWM_START_DELAY;
-            tcc_set_compare_value(&tcc_instance, TCC_CHANNEL_B, PWM_PERIOD); // ignore
-            tcc_set_compare_value(&tcc_instance, TCC_CHANNEL_B + 2, Start_B);
+            TCC0->CC[TCC_CHANNEL_B].reg = PWM_PERIOD;
+            TCC0->CC[TCC_CHANNEL_B + 2].reg = Start_B;
         }
         else
         {
             TCC0->WAVE.reg &= ~TCC_WAVE_POL(1 << TCC_CHANNEL_B); // ?? test
             Start_B = PWM_START_DELAY - Capture_B;
-            tcc_set_compare_value(&tcc_instance, TCC_CHANNEL_B + 2, PWM_PERIOD); // ignore
-            tcc_set_compare_value(&tcc_instance, TCC_CHANNEL_B, Start_B);
+            TCC0->CC[TCC_CHANNEL_B + 2].reg = PWM_PERIOD;
+            TCC0->CC[TCC_CHANNEL_B].reg = Start_B;
         }
     }
 
-    tc_set_compare_value(&tc_instance, TC_CHANNEL_B, (tc_get_count_value(&tc_instance) + (Pulse_Width_B / 2) + PWM_START_DELAY + TIMER_GAP_DELAY) % PWM_PERIOD);
+    pulse_on_A = true;
+    
+    TC1->COUNT16.CC[TC_CHANNEL_B].reg =	(uint16_t)(TC1->COUNT16.COUNT.reg + (Pulse_Width_B / 2) + PWM_START_DELAY) % PWM_PERIOD;
 
     Adc_Buffer[1] = Capture_B;// debug
     count++; // debug
+    PIN_LOW(PORT_PA16);
 }
 /******************************************************************/
 static void extint_A_callback(void)
@@ -389,16 +447,16 @@ static void configure_extint(void)
 
     eint_chan_conf.gpio_pin           = PIN_PA09A_EIC_EXTINT7;
     eint_chan_conf.gpio_pin_mux       = MUX_PA09A_EIC_EXTINT7;
-    eint_chan_conf.gpio_pin_pull       = EXTINT_PULL_UP;
+    eint_chan_conf.gpio_pin_pull      = EXTINT_PULL_UP;
     eint_chan_conf.detection_criteria = EXTINT_DETECT_FALLING;
-    eint_chan_conf.filter_input_signal = true;
+    eint_chan_conf.filter_input_signal = false;
     extint_chan_set_config(7, &eint_chan_conf);
 
     eint_chan_conf.gpio_pin           = PIN_PA24A_EIC_EXTINT4;
     eint_chan_conf.gpio_pin_mux       = MUX_PA24A_EIC_EXTINT4;
-    eint_chan_conf.gpio_pin_pull       = EXTINT_PULL_UP;
+    eint_chan_conf.gpio_pin_pull      = EXTINT_PULL_UP;
     eint_chan_conf.detection_criteria = EXTINT_DETECT_FALLING;
-    eint_chan_conf.filter_input_signal = true;
+    eint_chan_conf.filter_input_signal = false;
     extint_chan_set_config(4, &eint_chan_conf);
 
     extint_register_callback(extint_B_callback, 7, EXTINT_CALLBACK_TYPE_DETECT);
@@ -432,7 +490,7 @@ static void configure_adc(void)
 /******************************************************************/
 int main(void)
 {
-//    struct port_config pin;
+    struct port_config pin;
 
     /*Configures  WDT driver*/
     configure_wdt();
@@ -462,18 +520,23 @@ int main(void)
     system_interrupt_enable_global();
 
     /*Configures PORT for LED0*/
-//    port_get_config_defaults(&pin);
-//    pin.direction = PORT_PIN_DIR_OUTPUT;
-//    port_pin_set_config(LED0_PIN, &pin);
+//    uint32_t *ptr = 0x40000400; // RESET pin outpur
+//    *ptr |= 0x10000;
+    port_get_config_defaults(&pin);
+    pin.direction = PORT_PIN_DIR_OUTPUT;
+    port_pin_set_config(LED0_PIN, &pin);
 
-//    port_pin_set_output_level(LED0_PIN, LED0_ACTIVE);
+    port_pin_set_output_level(LED0_PIN, LED0_ACTIVE);
+    port_pin_set_output_level(LED0_PIN, LED0_INACTIVE);
+    port_pin_set_output_level(LED0_PIN, LED0_ACTIVE);
+    port_pin_set_output_level(LED0_PIN, LED0_INACTIVE);
 
-//    for(int i = 0; i < 3; i++)
-//    {
-//        wdt_reset_count();
-//        port_pin_toggle_output_level(LED0_PIN);
-//        delay_ms(500);
-//    }
+//   for(int i = 0; i < 3; i++)
+//   {
+//       wdt_reset_count();
+//       port_pin_toggle_output_level(LED0_PIN);
+//       delay_ms(500);
+//   }
 
 //    for(int i = 0; i < 20; i++)
 //    {
