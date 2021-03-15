@@ -25,8 +25,8 @@ typedef enum
     NUMBEROFADC
 } ADC_List_t;
 
-#define PWM_WIDTH         3000 // 256 dan k¨¹?¨¹k olamaz!
-#define PWM_START_DELAY   1000
+#define PWM_WIDTH         375
+#define PWM_START_DELAY   1500
 #define PWM_PERIOD        0xFFFF
 
 #define TCC_CHANNEL_A          1
@@ -165,19 +165,19 @@ static void tcc_callback_to_overflow(struct tc_module *const module_inst)
 }
 /******************************************************************/
 static void tcc_callback_to_chB(struct tcc_module *const module_inst)
-{   
-    PIN_HIGH(PORT_PA16); 
+{
+    PIN_HIGH(PORT_PA16);
     if(pulse_on_A)
     {
-        pulse_on_A = false;
         TCC0->WAVE.reg &= ~TCC_WAVE_POL(1 << TCC_CHANNEL_B);
-        TCC0->CC[TCC_CHANNEL_B].reg = ((Start_B + Pulse_Width_B) % PWM_PERIOD);
+        TCC0->CC[TCC_CHANNEL_B].reg = Stop_B;
     }
     else
     {
         TCC0->CC[TCC_CHANNEL_B].reg = PWM_PERIOD + 1;
         TCC0->WAVE.reg |= TCC_WAVE_POL(1 << TCC_CHANNEL_B); // ok
     }
+		pulse_on_A = false;
     PIN_LOW(PORT_PA16);
 }
 /******************************************************************/
@@ -206,6 +206,7 @@ static void extint_B_callback(void)
     Capture_B = TCC0->CC[TCC_CAPTURE_CHANNEL_B].reg;
 
     Start_B = (Capture_B + PWM_START_DELAY) % PWM_PERIOD;
+    Stop_B = ((Start_B + Pulse_Width_B) % PWM_PERIOD);
 
     TCC0->CC[TCC_CHANNEL_B].reg = Start_B;
 
@@ -501,8 +502,9 @@ int main(void)
     system_interrupt_enable_global();
 
     /*Configures PORT for LED0*/
-//    uint32_t *ptr = 0x40000400; // RESET pin outpur
-//    *ptr |= 0x10000;
+    uint32_t *ptr = 0x40000400; // RESET pin outpur
+    *ptr |= 0x10000;
+
     port_get_config_defaults(&pin);
     pin.direction = PORT_PIN_DIR_OUTPUT;
     port_pin_set_config(LED0_PIN, &pin);
@@ -526,10 +528,11 @@ int main(void)
 //        delay_ms(100);
 //    }
 
-
     Adc_Buffer[1] = 1000;
+
     while(1)
     {
+        //PIN_TOGGLE(PORT_PA16);
         counter = tcc_get_count_value(&tcc_instance);
         wdt_reset_count();
         Procces_Modbus();
