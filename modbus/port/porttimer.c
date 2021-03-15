@@ -79,6 +79,8 @@ uint8_t xMBPortTimersInit(uint16_t usTim1Timerout50us)
         TC_CALLBACK_OVERFLOW);
     tc_enable_callback(&tc_instance, TC_CALLBACK_OVERFLOW);
 
+    NVIC_SetPriority(TC2_IRQn, SYSTEM_INTERRUPT_PRIORITY_LEVEL_3);	 // low prio.
+
     return MB_TRUE;
 }
 

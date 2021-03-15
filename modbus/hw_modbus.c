@@ -119,6 +119,8 @@ void Modbus_Hw_Init(uint8_t port, uint32_t baudrate, uint8_t databit, uint8_t pa
         usart_register_callback(&cdc_uart_module, (usart_callback_t)usart_write_callback, USART_CALLBACK_BUFFER_TRANSMITTED);
 
         usart_enable_callback(&cdc_uart_module, USART_CALLBACK_BUFFER_TRANSMITTED);
+				
+				NVIC_SetPriority(SERCOM1_IRQn, SYSTEM_INTERRUPT_PRIORITY_LEVEL_3);	 // low prio.
     }
 }
 /*********************************************************/

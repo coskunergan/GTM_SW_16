@@ -43,12 +43,12 @@
 
 void vMBPortEnterCritical(void)
 {
-    system_interrupt_enter_critical_section();
+    //system_interrupt_enter_critical_section();
 }
 
 void vMBPortExitCritical(void)
 {
-    system_interrupt_leave_critical_section();
+    //system_interrupt_leave_critical_section();
 }
 
 void vMBPortClose(void)
