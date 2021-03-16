@@ -25,9 +25,8 @@ typedef enum
     NUMBEROFADC
 } ADC_List_t;
 
-#define PWM_WIDTH         300
-#define PWM_START_DELAY   600
-#define PWM_PERIOD        0xFFFF
+#define PWM_WIDTH         600
+#define PWM_PERIOD        2047
 
 #define TCC_CHANNEL_A          1
 #define TC_CHANNEL_A           1
@@ -41,8 +40,8 @@ typedef enum
 static uint16_t raw_result;
 static uint16_t Adc_Buffer[NUMBEROFADC];
 
-static volatile bool pulse_on_A = true;
-static volatile bool pulse_on_B = true;
+static volatile uint8_t pulse_on_A = 0;
+static volatile uint8_t pulse_on_B = 0;
 
 static volatile uint16_t Capture_A;
 static volatile uint16_t Capture_B;
@@ -58,24 +57,26 @@ static struct tcc_module tcc_instance;
 static struct adc_module adc_instance;
 static struct adc_config conf_adc;
 
-uint32_t *outclr = (uint32_t *)(0x41004414);
-uint32_t *outset = (uint32_t *)(0x41004418);
-uint32_t *toggle = (uint32_t *)(0x4100441C);
-uint32_t *pinget = (uint32_t *)(0x41004420);
-
-#define PIN_HIGH(pin)  		(*outset = pin)
-#define PIN_LOW(pin)  		(*outclr = pin)
-#define PIN_TOGGLE(pin)  	(*toggle = pin)
-//#define PIN_GET(pin)  	  ((*pinget & pin) == pin)
+#define PIN_HIGH(x)  	((PORT->Group[0]).OUTSET.reg = x)
+#define PIN_LOW(x)  	((PORT->Group[0]).OUTCLR.reg = x)
+#define PIN_TOGGLE(x)  	((PORT->Group[0]).OUTTGL.reg = x)
+#define PIN_GET(x)  	(((PORT->Group[0]).IN.reg & x) == x)
 
 /******************************************************************/
 /******************************************************************/
 /******************************************************************/
 static void tc_periodic_callback(struct tc_module *const module_inst)
 {
-    tc_set_count_value(&tc_instance, 20000);  // ~500Hz
+    // tc_set_count_value(&tc_instance, 63500);  // ~500Hz
 
-    //PIN_TOGGLE(PORT_PA16);
+    //     if(pulse_on_B == 0)
+    //     {
+    //         Start_B = (TCC0->COUNT.reg + PWM_START_DELAY ) & PWM_PERIOD;
+
+    //         TCC0->CC[TCC_CHANNEL_B].reg = (uint32_t)Start_B;
+
+    //         pulse_on_B = 1;
+    //     }
 }
 /******************************************************************/
 static void tcc_callback_to_chA(struct tcc_module *const module_inst)
@@ -92,32 +93,14 @@ void TCC0_Handler(void)
     if(TCC0->INTFLAG.reg & TCC_INTFLAG_MC1)
     {
         TCC0->INTFLAG.reg = TCC_INTFLAG_MC1;
-        if(pulse_on_A)
-        {
-            TCC0->WAVE.reg &= ~TCC_WAVE_POL(1 << TCC_CHANNEL_A);
-            TCC0->CC[TCC_CHANNEL_A].reg = (uint16_t)(Start_A + Pulse_Width_A);
-            pulse_on_A = false;
-        }
-        else
-        {
-            TCC0->CC[TCC_CHANNEL_A].reg = PWM_PERIOD + 1;
-            TCC0->WAVE.reg |= TCC_WAVE_POL(1 << TCC_CHANNEL_A); // ok
-        }
+        TCC0->CC[TCC_CHANNEL_A].reg = 0;
+        PIN_LOW(PORT_PA25);
     }
-    else if(TCC0->INTFLAG.reg & TCC_INTFLAG_MC0)
+    if(TCC0->INTFLAG.reg & TCC_INTFLAG_MC0)
     {
         TCC0->INTFLAG.reg = TCC_INTFLAG_MC0;
-        if(pulse_on_B)
-        {
-            TCC0->WAVE.reg &= ~TCC_WAVE_POL(1 << TCC_CHANNEL_B);
-            TCC0->CC[TCC_CHANNEL_B].reg = (uint16_t)(Start_B + Pulse_Width_B);
-            pulse_on_B = false;
-        }
-        else
-        {
-            TCC0->CC[TCC_CHANNEL_B].reg = PWM_PERIOD + 1;
-            TCC0->WAVE.reg |= TCC_WAVE_POL(1 << TCC_CHANNEL_B); // ok
-        }
+        TCC0->CC[TCC_CHANNEL_B].reg = 0;
+        PIN_LOW(PORT_PA08);
     }
     PIN_LOW(PORT_PA16);
 }
@@ -125,32 +108,19 @@ void TCC0_Handler(void)
 void EIC_Handler(void)
 {
     PIN_HIGH(PORT_PA16);
-
     if(EIC->INTFLAG.reg & (0x1 << 4))
     {
         EIC->INTFLAG.reg = (0x1 << 4);
-
-        if(pulse_on_A == false)
-        {
-            Start_A = (TCC0->CC[TCC_CAPTURE_CHANNEL_A].reg + PWM_START_DELAY);
-
-            TCC0->CC[TCC_CHANNEL_A].reg = (uint32_t)Start_A;
-
-            pulse_on_A = true;
-        }
+        Start_A = TCC0->CC[TCC_CAPTURE_CHANNEL_A].reg; // dummy read mandatory
+        TCC0->CC[TCC_CHANNEL_A].reg = ((uint32_t)TCC0->CC[TCC_CAPTURE_CHANNEL_A].reg + Pulse_Width_A) & PWM_PERIOD;
+        PIN_HIGH(PORT_PA25);
     }
-    else if(EIC->INTFLAG.reg & (0x1 << 7))
+    if(EIC->INTFLAG.reg & (0x1 << 7))
     {
         EIC->INTFLAG.reg = (0x1 << 7);
-
-        if(pulse_on_B == false)
-        {
-            Start_B = (TCC0->CC[TCC_CAPTURE_CHANNEL_B].reg + PWM_START_DELAY);
-
-            TCC0->CC[TCC_CHANNEL_B].reg = (uint32_t)Start_B;
-
-            pulse_on_B = true;
-        }
+        Start_B = TCC0->CC[TCC_CAPTURE_CHANNEL_B].reg; // dummy read mandatory
+        TCC0->CC[TCC_CHANNEL_B].reg = ((uint32_t)TCC0->CC[TCC_CAPTURE_CHANNEL_B].reg + Pulse_Width_B) & PWM_PERIOD;
+        PIN_HIGH(PORT_PA08);
     }
     PIN_LOW(PORT_PA16);
 }
@@ -224,25 +194,25 @@ static void configure_tcc(void)
     config_tcc.compare.wave_polarity[2] = TCC_WAVE_POLARITY_1;
     config_tcc.compare.wave_polarity[3] = TCC_WAVE_POLARITY_1;
     config_tcc.counter.clock_prescaler = TCC_CLOCK_PRESCALER_DIV1;
-    config_tcc.counter.period = 0xFFFF;
-    config_tcc.compare.match[TCC_MATCH_CAPTURE_CHANNEL_0] = 0xFFFF;
-    config_tcc.compare.match[TCC_MATCH_CAPTURE_CHANNEL_1] = 0xFFFF;
-    config_tcc.compare.match[TCC_MATCH_CAPTURE_CHANNEL_2] = 0xFFFF;
-    config_tcc.compare.match[TCC_MATCH_CAPTURE_CHANNEL_3] = 0xFFFF;
+    config_tcc.counter.period = PWM_PERIOD;
+    config_tcc.compare.match[TCC_MATCH_CAPTURE_CHANNEL_0] = PWM_PERIOD;
+    config_tcc.compare.match[TCC_MATCH_CAPTURE_CHANNEL_1] = PWM_PERIOD;
+    config_tcc.compare.match[TCC_MATCH_CAPTURE_CHANNEL_2] = PWM_PERIOD;
+    config_tcc.compare.match[TCC_MATCH_CAPTURE_CHANNEL_3] = PWM_PERIOD;
     config_tcc.compare.wave_generation = TCC_WAVE_GENERATION_SINGLE_SLOPE_PWM;
     config_tcc.compare.channel_function[TCC_MATCH_CAPTURE_CHANNEL_0] = TCC_CHANNEL_FUNCTION_COMPARE;
-    config_tcc.pins.enable_wave_out_pin[TCC_MATCH_CAPTURE_CHANNEL_0] = true;
+    config_tcc.pins.enable_wave_out_pin[TCC_MATCH_CAPTURE_CHANNEL_0] = false;
     config_tcc.compare.channel_function[TCC_MATCH_CAPTURE_CHANNEL_1] = TCC_CHANNEL_FUNCTION_COMPARE;
-    config_tcc.pins.enable_wave_out_pin[TCC_MATCH_CAPTURE_CHANNEL_1] = true;
+    config_tcc.pins.enable_wave_out_pin[TCC_MATCH_CAPTURE_CHANNEL_1] = false;
     config_tcc.compare.channel_function[TCC_MATCH_CAPTURE_CHANNEL_2] = TCC_CHANNEL_FUNCTION_CAPTURE;
     config_tcc.pins.enable_wave_out_pin[TCC_MATCH_CAPTURE_CHANNEL_2] = false;
     config_tcc.compare.channel_function[TCC_MATCH_CAPTURE_CHANNEL_3] = TCC_CHANNEL_FUNCTION_CAPTURE;
     config_tcc.pins.enable_wave_out_pin[TCC_MATCH_CAPTURE_CHANNEL_3] = false;
 
-    config_tcc.pins.wave_out_pin[0] = PIN_PA08F_TCC0_WO4;
-    config_tcc.pins.wave_out_pin_mux[0] = MUX_PA08F_TCC0_WO4;
-    config_tcc.pins.wave_out_pin[1] = PIN_PA25F_TCC0_WO5;
-    config_tcc.pins.wave_out_pin_mux[1] = MUX_PA25F_TCC0_WO5;
+    // config_tcc.pins.wave_out_pin[0] = PIN_PA08F_TCC0_WO4;
+    // config_tcc.pins.wave_out_pin_mux[0] = MUX_PA08F_TCC0_WO4;
+    // config_tcc.pins.wave_out_pin[1] = PIN_PA25F_TCC0_WO5;
+    // config_tcc.pins.wave_out_pin_mux[1] = MUX_PA25F_TCC0_WO5;
 
     tcc_init(&tcc_instance, TCC0, &config_tcc);
 
@@ -423,12 +393,16 @@ int main(void)
 
     port_get_config_defaults(&pin);
     pin.direction = PORT_PIN_DIR_OUTPUT;
-    port_pin_set_config(LED0_PIN, &pin);
+    port_pin_set_config(PIN_PA16, &pin);
+    port_pin_set_config(PIN_PA08, &pin);
+    port_pin_set_config(PIN_PA25, &pin);
 
     port_pin_set_output_level(LED0_PIN, LED0_ACTIVE);
     port_pin_set_output_level(LED0_PIN, LED0_INACTIVE);
     port_pin_set_output_level(LED0_PIN, LED0_ACTIVE);
     port_pin_set_output_level(LED0_PIN, LED0_INACTIVE);
+
+
 
 //   for(int i = 0; i < 3; i++)
 //   {
