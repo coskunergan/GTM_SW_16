@@ -187,49 +187,49 @@ void tcc_disable_callback(
 }
 
 
-///**
-// * \internal ISR handler for TCC
-// *
-// * Auto-generate a set of interrupt handlers for each TCC in the device.
-// */
-//#define _TCC_INTERRUPT_HANDLER(n, m) \
-//		void TCC##n##_Handler(void) \
-//		{ \
-//			_tcc_interrupt_handler(n); \
-//		}
+/**
+ * \internal ISR handler for TCC
+ *
+ * Auto-generate a set of interrupt handlers for each TCC in the device.
+ */
+#define _TCC_INTERRUPT_HANDLER(n, m) \
+		void TCC##n##_Handler(void) \
+		{ \
+			_tcc_interrupt_handler(n); \
+		}
 
-//MREPEAT(TCC_INST_NUM, _TCC_INTERRUPT_HANDLER, 0)
+MREPEAT(TCC_INST_NUM, _TCC_INTERRUPT_HANDLER, 0)
 
-///**
-// * \internal Interrupt handler for the TCC module
-// *
-// * Handles interrupts as they occur, it will run the callback functions
-// * that are registered and enabled.
-// *
-// * \param[in]  module_index  ID of the TCC instance calling the interrupt
-// *                           handler
-// */
-//void _tcc_interrupt_handler(
-//		uint8_t module_index)
-//{
-//	int i;
+/**
+ * \internal Interrupt handler for the TCC module
+ *
+ * Handles interrupts as they occur, it will run the callback functions
+ * that are registered and enabled.
+ *
+ * \param[in]  module_index  ID of the TCC instance calling the interrupt
+ *                           handler
+ */
+void _tcc_interrupt_handler(
+		uint8_t module_index)
+{
+	int i;
 
-//	uint32_t interrupt_and_callback_status_mask;
+	uint32_t interrupt_and_callback_status_mask;
 
-//	struct tcc_module *module =
-//			(struct tcc_module *)_tcc_instances[module_index];
+	struct tcc_module *module =
+			(struct tcc_module *)_tcc_instances[module_index];
 
-//	interrupt_and_callback_status_mask = (module->hw->INTFLAG.reg &
-//			module->register_callback_mask &
-//			module->enable_callback_mask);
+	interrupt_and_callback_status_mask = (module->hw->INTFLAG.reg &
+			module->register_callback_mask &
+			module->enable_callback_mask);
 
-//	/* Check if callback interrupt has occured */
-//	for (i = 0; i < TCC_CALLBACK_N; i ++) {
-//		if (interrupt_and_callback_status_mask & _tcc_intflag[i]) {
-//			/* Invoke the registered and enabled callback function */
-//			(module->callback[i])(module);
-//			/* Clear interrupt flag */
-//			module->hw->INTFLAG.reg = _tcc_intflag[i];
-//		}
-//	}
-//}
+	/* Check if callback interrupt has occured */
+	for (i = 0; i < TCC_CALLBACK_N; i ++) {
+		if (interrupt_and_callback_status_mask & _tcc_intflag[i]) {
+			/* Invoke the registered and enabled callback function */
+			(module->callback[i])(module);
+			/* Clear interrupt flag */
+			module->hw->INTFLAG.reg = _tcc_intflag[i];
+		}
+	}
+}
