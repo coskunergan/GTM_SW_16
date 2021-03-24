@@ -31,6 +31,11 @@ typedef enum
 static uint16_t raw_result;
 static uint16_t Adc_Buffer[NUMBEROFADC];
 
+static uint16_t Adc_Plate_A;
+static uint16_t Adc_Plate_B;
+
+static volatile uint32_t Systick_Count = 0;
+
 static volatile uint8_t pulse_on_A = 0;
 static volatile uint8_t pulse_on_B = 0;
 
@@ -51,6 +56,9 @@ static struct tcc_module tcc_instance;
 static struct adc_module adc_instance;
 static struct adc_config conf_adc;
 
+#define PIN_INPUT(x)  	((PORT->Group[0]).DIRCLR.reg = x)
+#define PIN_OUTPUT(x)  	((PORT->Group[0]).DIRSET.reg = x)
+
 #define PIN_HIGH(x)  	((PORT->Group[0]).OUTSET.reg = x)
 #define PIN_LOW(x)  	((PORT->Group[0]).OUTCLR.reg = x)
 #define PIN_TOGGLE(x)  	((PORT->Group[0]).OUTTGL.reg = x)
@@ -65,6 +73,7 @@ static void tc_chA_overflow(struct tc_module *const module_inst)
     PIN_LOW(PORT_PA08);
     PIN_HIGH(PORT_PA08);
     PIN_LOW(PORT_PA08);
+		tc_set_compare_value(&tc_instance,0,0xFFFF);	
 }
 /******************************************************************/
 static void tcc_chB_overflow(struct tcc_module *const module_inst)
@@ -85,12 +94,37 @@ static void extint_B_callback(void)
 {
     PIN_HIGH(PORT_PA08);
     PIN_LOW(PORT_PA08);
+
+}
+/******************************************************************/
+void SysTick_Handler(void)
+{
+    PIN_TOGGLE(PORT_PA28);
 }
 /******************************************************************/
 static void adc_complete_callback(struct adc_module *const module)
 {
+    static uint8_t Plate_Switch = 0;
     static ADC_List_t ADCs = ePNTC_ADC;
     Adc_Buffer[ADCs] = raw_result;
+    if(ADCs == ePNTC_ADC)
+    {
+        Plate_Switch++;
+        if(Plate_Switch == 127)
+        {
+            Adc_Plate_A = Adc_Buffer[ePNTC_ADC];
+            PIN_LOW(PORT_PA23);
+            PIN_OUTPUT(PORT_PA23);
+            PIN_INPUT(PORT_PA22);
+        }
+        else if(Plate_Switch == 255)
+        {
+            Adc_Plate_B = Adc_Buffer[ePNTC_ADC];
+            PIN_LOW(PORT_PA22);
+            PIN_OUTPUT(PORT_PA22);
+            PIN_INPUT(PORT_PA23);
+        }
+    }
     ADCs++;
     ADCs %= NUMBEROFADC;
     switch(ADCs)
@@ -145,13 +179,13 @@ static void configure_tcc(void)
     config_tcc.counter.oneshot = true;
     config_tcc.double_buffering_enabled  = false;
     config_tcc.compare.wave_polarity[0] = TCC_WAVE_POLARITY_0;
-    config_tcc.compare.wave_polarity[1] = TCC_WAVE_POLARITY_0;
+    config_tcc.compare.wave_polarity[1] = TCC_WAVE_POLARITY_1;
     config_tcc.compare.wave_polarity[2] = TCC_WAVE_POLARITY_0;
     config_tcc.compare.wave_polarity[3] = TCC_WAVE_POLARITY_0;
     config_tcc.counter.clock_prescaler = TCC_CLOCK_PRESCALER_DIV1;
     config_tcc.counter.period = PWM_PERIOD;
     config_tcc.compare.match[TCC_MATCH_CAPTURE_CHANNEL_0] = 0;
-    config_tcc.compare.match[TCC_MATCH_CAPTURE_CHANNEL_1] = 0;
+    config_tcc.compare.match[TCC_MATCH_CAPTURE_CHANNEL_1] = 1;
     config_tcc.compare.match[TCC_MATCH_CAPTURE_CHANNEL_2] = 0;
     config_tcc.compare.match[TCC_MATCH_CAPTURE_CHANNEL_3] = 0;
     config_tcc.compare.wave_generation = TCC_WAVE_GENERATION_SINGLE_SLOPE_PWM;
@@ -198,6 +232,8 @@ static void configure_tcc(void)
 
     tcc_enable(&tcc_instance);
 
+    tcc_restart_counter(&tcc_instance);
+
     NVIC_SetPriority(TCC0_IRQn, SYSTEM_INTERRUPT_PRIORITY_LEVEL_0); // very high prio.
 }
 /******************************************************************/
@@ -207,16 +243,17 @@ static void configure_tc(void)
 
     tc_get_config_defaults(&config_tc);
     config_tc.clock_prescaler = TC_CLOCK_PRESCALER_DIV1;
-    config_tc.wave_generation = TC_WAVE_GENERATION_NORMAL_PWM;
+    config_tc.wave_generation = TC_WAVE_GENERATION_NORMAL_FREQ;
     config_tc.counter_size    = TC_COUNTER_SIZE_16BIT;
     config_tc.oneshot = true;
     config_tc.run_in_standby           = true;
-    config_tc.waveform_invert_output   = TC_WAVEFORM_INVERT_OUTPUT_NONE;
+    config_tc.waveform_invert_output   = TC_WAVEFORM_INVERT_OUTPUT_CHANNEL_0;
     config_tc.pwm_channel[0].enabled   = true;
     config_tc.pwm_channel[0].pin_mux   = MUX_PA16E_TC1_WO0;
     config_tc.pwm_channel[0].pin_out   = PIN_PA16E_TC1_WO0;
     config_tc.count_direction          = TC_COUNT_DIRECTION_UP;
     config_tc.counter_16_bit.value     = 0;
+    config_tc.counter_16_bit.compare_capture_channel[0] = 0x1;
     tc_init(&tc_instance, TC1, &config_tc);
 
     tc_register_callback(&tc_instance, tc_chA_overflow, TC_CALLBACK_OVERFLOW);
@@ -254,6 +291,8 @@ static void configure_tc(void)
     events_attach_user(&event_res, EVSYS_ID_USER_TC1_EVU);
 
     tc_enable(&tc_instance);
+
+    tc_start_counter(&tc_instance);
 
     NVIC_SetPriority(TC1_IRQn, SYSTEM_INTERRUPT_PRIORITY_LEVEL_0); // very high prio.
 }
@@ -311,7 +350,7 @@ static void configure_adc(void)
     adc_get_config_defaults(&conf_adc);
     conf_adc.clock_source = GCLK_GENERATOR_0;
     conf_adc.reference = ADC_REFERENCE_INTVCC1;
-    conf_adc.clock_prescaler = ADC_CLOCK_PRESCALER_DIV16;
+    conf_adc.clock_prescaler = ADC_CTRLB_PRESCALER_DIV64;
     conf_adc.positive_input = ADC_POSITIVE_INPUT_PIN7;
     conf_adc.negative_input = ADC_NEGATIVE_INPUT_GND;
     adc_init(&adc_instance, ADC, &conf_adc);
@@ -332,10 +371,17 @@ int main(void)
     /*Configures  WDT driver*/
     configure_wdt();
 
+    PIN_OUTPUT(PORT_PA25);
+    PIN_HIGH(PORT_PA25);
+    PIN_OUTPUT(PORT_PA16);
+    PIN_HIGH(PORT_PA16);
+
     system_init();
 
-    /*Configure Modbus Lib */
-    Init_Modbus();
+    /*Initialize the delay driver*/
+    delay_init();
+    wdt_reset_count();
+    delay_ms(400);
 
     /*Configures the External Interrupt*/
     configure_extint();
@@ -346,9 +392,6 @@ int main(void)
     /*Configures  TCC driver*/
     configure_tcc();
 
-    /*Initialize the delay driver*/
-    delay_init();
-
     /*Configures ADC*/
     configure_adc();
 
@@ -356,22 +399,26 @@ int main(void)
     system_interrupt_enable_global();
 
     /*Configures PORT for LED0*/
-    //uint32_t *ptr = 0x40000400; // RESET pin outpur
-    //*ptr |= 0x10000;
+    uint8_t *ptr = 0x40000402; // RESET pin output
+    *ptr |= 0x1;
 
-    port_get_config_defaults(&pin);
-    pin.direction = PORT_PIN_DIR_OUTPUT;
-    port_pin_set_config(PIN_PA08, &pin);
+    PIN_OUTPUT(PORT_PA08);
+
+    SysTick_Config(system_gclk_gen_get_hz(GCLK_GENERATOR_0) / 1000);
+
+    /*Configure Modbus Lib */
+    //Init_Modbus();
 
     eMB_AddReadWriteReg(&Adc_Buffer, 1, 8);
     eMB_AddReadWriteReg((void *)&Pulse_Width_A, 9, 1);
     eMB_AddReadWriteReg((void *)&Pulse_Width_B, 10, 1);
     eMB_AddReadWriteReg((void *)&Trig_A, 11, 1);
     eMB_AddReadWriteReg((void *)&Trig_B, 12, 1);
+    eMB_AddReadWriteReg((void *)&Adc_Plate_A, 13, 1);
+    eMB_AddReadWriteReg((void *)&Adc_Plate_B, 14, 1);
 
     while(1)
     {
-
         if(Trig_A)
         {
             Trig_A = 0;

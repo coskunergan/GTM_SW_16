@@ -54,7 +54,14 @@ void delay_init(void)
 	cycles_per_ms /= 1000;
 	cycles_per_us = cycles_per_ms / 1000;
 
-	SysTick->CTRL = SysTick_CTRL_CLKSOURCE_Msk | SysTick_CTRL_ENABLE_Msk;
+	SysTick->CTRL = SysTick_CTRL_CLKSOURCE_Msk | SysTick_CTRL_ENABLE_Msk | SysTick_CTRL_TICKINT_Msk;
+
+	/* set Priority for Cortex-M0 System Interrupts */
+	NVIC_SetPriority (SysTick_IRQn, (1<<__NVIC_PRIO_BITS) - 1);
+
+		/* Enable SysTick interrupt */
+	NVIC_EnableIRQ(SysTick_IRQn);
+	
 }
 
 /**
