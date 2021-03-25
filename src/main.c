@@ -26,7 +26,7 @@ typedef enum
 } ADC_List_t;
 
 #define PWM_WIDTH         600
-#define PWM_PERIOD        0xFFFF
+#define PWM_PERIOD        5000
 
 static uint16_t raw_result;
 static uint16_t Adc_Buffer[NUMBEROFADC];
@@ -47,6 +47,8 @@ static volatile uint32_t Start_B;
 
 static volatile uint16_t Trig_A = 0;
 static volatile uint16_t Trig_B = 0;
+static volatile uint16_t Timeout_A = 0;
+static volatile uint16_t Timeout_B = 0;
 
 static volatile uint32_t Pulse_Width_A = PWM_WIDTH;
 static volatile uint32_t Pulse_Width_B = PWM_WIDTH;
@@ -61,27 +63,31 @@ static struct adc_config conf_adc;
 
 #define PIN_HIGH(x)  	((PORT->Group[0]).OUTSET.reg = x)
 #define PIN_LOW(x)  	((PORT->Group[0]).OUTCLR.reg = x)
-#define PIN_TOGGLE(x)  	((PORT->Group[0]).OUTTGL.reg = x)
+#define PIN_TOGGLE(x) ((PORT->Group[0]).OUTTGL.reg = x)
 #define PIN_GET(x)  	(((PORT->Group[0]).IN.reg & x) == x)
 
 /******************************************************************/
 /******************************************************************/
 /******************************************************************/
-static void tc_chA_overflow(struct tc_module *const module_inst)
+static void tc_chA_timeout(struct tc_module *const module_inst)
 {
-    PIN_HIGH(PORT_PA08);
-    PIN_LOW(PORT_PA08);
-    PIN_HIGH(PORT_PA08);
-    PIN_LOW(PORT_PA08);
-		tc_set_compare_value(&tc_instance,0,0xFFFF);	
+    PIN_HIGH(PORT_PA08);// TEST
+    PIN_LOW(PORT_PA08); // TEST
+    PIN_HIGH(PORT_PA08);// TEST
+    PIN_LOW(PORT_PA08); // TEST
+    PIN_HIGH(PORT_PA16);
+    (PORT->Group[0]).PMUX[8].reg = 0x0; // pin periph. off PA16
+    (PORT->Group[0]).PINCFG[16].reg = 0x0; // pin periph. off PA16
+    Timeout_A = 1;
 }
 /******************************************************************/
-static void tcc_chB_overflow(struct tcc_module *const module_inst)
+static void tcc_chB_timeout(struct tcc_module *const module_inst)
 {
-    PIN_HIGH(PORT_PA08);
-    PIN_LOW(PORT_PA08);
-    PIN_HIGH(PORT_PA08);
-    PIN_LOW(PORT_PA08);
+    PIN_HIGH(PORT_PA08);// TEST
+    PIN_LOW(PORT_PA08); // TEST
+    PIN_HIGH(PORT_PA08);// TEST
+    PIN_LOW(PORT_PA08); // TEST		
+    Timeout_B = 1;
 }
 /******************************************************************/
 static void extint_A_callback(void)
@@ -94,7 +100,6 @@ static void extint_B_callback(void)
 {
     PIN_HIGH(PORT_PA08);
     PIN_LOW(PORT_PA08);
-
 }
 /******************************************************************/
 void SysTick_Handler(void)
@@ -199,7 +204,7 @@ static void configure_tcc(void)
 
     tcc_init(&tcc_instance, TCC0, &config_tcc);
 
-    tcc_register_callback(&tcc_instance, tcc_chB_overflow, TCC_CALLBACK_OVERFLOW);
+    tcc_register_callback(&tcc_instance, tcc_chB_timeout, TCC_CALLBACK_OVERFLOW);
     tcc_enable_callback(&tcc_instance, TCC_CALLBACK_OVERFLOW);
 
     struct tcc_events tcc_events =
@@ -243,7 +248,7 @@ static void configure_tc(void)
 
     tc_get_config_defaults(&config_tc);
     config_tc.clock_prescaler = TC_CLOCK_PRESCALER_DIV1;
-    config_tc.wave_generation = TC_WAVE_GENERATION_NORMAL_FREQ;
+    config_tc.wave_generation = TC_WAVE_GENERATION_NORMAL_PWM;
     config_tc.counter_size    = TC_COUNTER_SIZE_16BIT;
     config_tc.oneshot = true;
     config_tc.run_in_standby           = true;
@@ -253,11 +258,15 @@ static void configure_tc(void)
     config_tc.pwm_channel[0].pin_out   = PIN_PA16E_TC1_WO0;
     config_tc.count_direction          = TC_COUNT_DIRECTION_UP;
     config_tc.counter_16_bit.value     = 0;
-    config_tc.counter_16_bit.compare_capture_channel[0] = 0x1;
+    config_tc.counter_16_bit.compare_capture_channel[0] = 0;
+    config_tc.counter_16_bit.compare_capture_channel[1] = 5000;
     tc_init(&tc_instance, TC1, &config_tc);
 
-    tc_register_callback(&tc_instance, tc_chA_overflow, TC_CALLBACK_OVERFLOW);
-    tc_enable_callback(&tc_instance, TC_CALLBACK_OVERFLOW);
+    //tc_register_callback(&tc_instance, tc_chA_overflow, TC_CALLBACK_OVERFLOW);
+    //tc_enable_callback(&tc_instance, TC_CALLBACK_OVERFLOW);
+
+    tc_register_callback(&tc_instance, tc_chA_timeout, TC_CALLBACK_CC_CHANNEL1);
+    tc_enable_callback(&tc_instance, TC_CALLBACK_CC_CHANNEL1);
 
     struct tc_events conf_tcev;
 
@@ -407,7 +416,7 @@ int main(void)
     SysTick_Config(system_gclk_gen_get_hz(GCLK_GENERATOR_0) / 1000);
 
     /*Configure Modbus Lib */
-    //Init_Modbus();
+    Init_Modbus();
 
     eMB_AddReadWriteReg(&Adc_Buffer, 1, 8);
     eMB_AddReadWriteReg((void *)&Pulse_Width_A, 9, 1);
@@ -416,21 +425,31 @@ int main(void)
     eMB_AddReadWriteReg((void *)&Trig_B, 12, 1);
     eMB_AddReadWriteReg((void *)&Adc_Plate_A, 13, 1);
     eMB_AddReadWriteReg((void *)&Adc_Plate_B, 14, 1);
+		eMB_AddReadWriteReg((void *)&Timeout_A, 15, 1);
+		eMB_AddReadWriteReg((void *)&Timeout_B, 16, 1);
 
     while(1)
     {
+        tc_set_compare_value(&tc_instance, 0, Pulse_Width_A);
+        tcc_set_compare_value(&tcc_instance, 1, Pulse_Width_B);
         if(Trig_A)
         {
             Trig_A = 0;
+            Timeout_A = 0;
+            // peripheral açilirken pinin düsmemesi için gerekli islemler!
+            tc_set_compare_value(&tc_instance, 0, 0);
+            tc_start_counter(&tc_instance);
+            (PORT->Group[0]).PMUX[8].reg = 0x4; // pin periph. on PA16
+            (PORT->Group[0]).PINCFG[16].reg = 0x01; // pin periph. on	PA16
+            tc_set_compare_value(&tc_instance, 0, Pulse_Width_A);
             tc_start_counter(&tc_instance);
         }
         if(Trig_B)
         {
             Trig_B = 0;
+            Timeout_B = 0;						
             tcc_restart_counter(&tcc_instance);
         }
-        tc_set_compare_value(&tc_instance, 0, Pulse_Width_A);
-        tcc_set_compare_value(&tcc_instance, 1, Pulse_Width_B);
         wdt_reset_count();
         Procces_Modbus();
     }
