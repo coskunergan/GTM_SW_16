@@ -361,7 +361,7 @@ static void configure_extint(void)
 
     eint_chan_conf.gpio_pin           = PIN_PA08A_EIC_EXTINT6;
     eint_chan_conf.gpio_pin_mux       = MUX_PA08A_EIC_EXTINT6;
-    eint_chan_conf.gpio_pin_pull      = EXTINT_PULL_UP;
+    eint_chan_conf.gpio_pin_pull      = EXTINT_PULL_NONE;
     eint_chan_conf.detection_criteria = EXTINT_DETECT_FALLING;
     eint_chan_conf.filter_input_signal = false;
     extint_chan_set_config(6, &eint_chan_conf);
