@@ -25,7 +25,7 @@ typedef enum
     NUMBEROFADC
 } ADC_List_t;
 
-#define PWM_WIDTH         600
+#define PWM_WIDTH         300
 #define PWM_PERIOD        5000
 
 static uint16_t raw_result;
@@ -49,6 +49,8 @@ static volatile uint16_t Trig_A = 0;
 static volatile uint16_t Trig_B = 0;
 static volatile uint16_t Timeout_A = 0;
 static volatile uint16_t Timeout_B = 0;
+static volatile uint16_t Emc_Stop = 1;
+static volatile uint16_t HV_Dedect = 0;
 
 static volatile uint32_t Pulse_Width_A = PWM_WIDTH;
 static volatile uint32_t Pulse_Width_B = PWM_WIDTH;
@@ -57,6 +59,9 @@ static struct tc_module tc_instance;
 static struct tcc_module tcc_instance;
 static struct adc_module adc_instance;
 static struct adc_config conf_adc;
+
+struct extint_events extint_event_conf_chA;
+struct extint_events extint_event_conf_chB;
 
 #define PIN_INPUT(x)  	((PORT->Group[0]).DIRCLR.reg = x)
 #define PIN_OUTPUT(x)  	((PORT->Group[0]).DIRSET.reg = x)
@@ -71,40 +76,51 @@ static struct adc_config conf_adc;
 /******************************************************************/
 static void tc_chA_timeout(struct tc_module *const module_inst)
 {
-    PIN_HIGH(PORT_PA08);// TEST
-    PIN_LOW(PORT_PA08); // TEST
-    PIN_HIGH(PORT_PA08);// TEST
-    PIN_LOW(PORT_PA08); // TEST
+//    PIN_HIGH(PORT_PA08);// TEST
+//    PIN_LOW(PORT_PA08); // TEST
+//    PIN_HIGH(PORT_PA08);// TEST
+//    PIN_LOW(PORT_PA08); // TEST
     PIN_HIGH(PORT_PA16);
     (PORT->Group[0]).PMUX[8].reg = 0x0; // pin periph. off PA16
     (PORT->Group[0]).PINCFG[16].reg = 0x0; // pin periph. off PA16
+    extint_disable_events(&extint_event_conf_chA);
     Timeout_A = 1;
 }
 /******************************************************************/
 static void tcc_chB_timeout(struct tcc_module *const module_inst)
 {
-    PIN_HIGH(PORT_PA08);// TEST
-    PIN_LOW(PORT_PA08); // TEST
-    PIN_HIGH(PORT_PA08);// TEST
-    PIN_LOW(PORT_PA08); // TEST		
+//    PIN_HIGH(PORT_PA08);// TEST
+//    PIN_LOW(PORT_PA08); // TEST
+//    PIN_HIGH(PORT_PA08);// TEST
+//    PIN_LOW(PORT_PA08); // TEST
+    extint_disable_events(&extint_event_conf_chB);
     Timeout_B = 1;
 }
 /******************************************************************/
-static void extint_A_callback(void)
-{
-    PIN_HIGH(PORT_PA08);
-    PIN_LOW(PORT_PA08);
-}
+//static void extint_A_callback(void) // off
+//{
+//    PIN_HIGH(PORT_PA08);
+//    PIN_LOW(PORT_PA08);
+//}
 /******************************************************************/
-static void extint_B_callback(void)
+//static void extint_B_callback(void) // off
+//{
+//    PIN_HIGH(PORT_PA08);
+//    PIN_LOW(PORT_PA08);
+//}
+/******************************************************************/
+static void extint_HV_callback(void)
 {
-    PIN_HIGH(PORT_PA08);
-    PIN_LOW(PORT_PA08);
+    HV_Dedect = 1;
+    Emc_Stop = 1;
 }
 /******************************************************************/
 void SysTick_Handler(void)
 {
-    PIN_TOGGLE(PORT_PA28);
+    if(Emc_Stop == 0)
+    {
+        PIN_TOGGLE(PORT_PA28);
+    }
 }
 /******************************************************************/
 static void adc_complete_callback(struct adc_module *const module)
@@ -215,10 +231,9 @@ static void configure_tcc(void)
     };
     tcc_enable_events(&tcc_instance, &tcc_events);
 
-    struct extint_events extint_event_conf;
-    memset(&extint_event_conf, 0, sizeof(struct extint_events));
-    extint_event_conf.generate_event_on_detect[4] = true;
-    extint_enable_events(&extint_event_conf);
+    memset(&extint_event_conf_chB, 0, sizeof(struct extint_events));
+    extint_event_conf_chB.generate_event_on_detect[4] = true;
+    extint_enable_events(&extint_event_conf_chB);
 
     struct events_config config;
     events_get_config_defaults(&config);
@@ -279,10 +294,9 @@ static void configure_tc(void)
 
     tc_enable_events(&tc_instance, &conf_tcev);
 
-    struct extint_events extint_event_conf;
-    memset(&extint_event_conf, 0, sizeof(struct extint_events));
-    extint_event_conf.generate_event_on_detect[7] = true;
-    extint_enable_events(&extint_event_conf);
+    memset(&extint_event_conf_chA, 0, sizeof(struct extint_events));
+    extint_event_conf_chA.generate_event_on_detect[7] = true;
+    extint_enable_events(&extint_event_conf_chA);
 
     struct events_config config;
     events_get_config_defaults(&config);
@@ -345,11 +359,21 @@ static void configure_extint(void)
     eint_chan_conf.filter_input_signal = false;
     extint_chan_set_config(7, &eint_chan_conf);
 
-    extint_register_callback(extint_A_callback, 4, EXTINT_CALLBACK_TYPE_DETECT);
-    extint_chan_enable_callback(4, EXTINT_CALLBACK_TYPE_DETECT);
+    eint_chan_conf.gpio_pin           = PIN_PA08A_EIC_EXTINT6;
+    eint_chan_conf.gpio_pin_mux       = MUX_PA08A_EIC_EXTINT6;
+    eint_chan_conf.gpio_pin_pull      = EXTINT_PULL_UP;
+    eint_chan_conf.detection_criteria = EXTINT_DETECT_FALLING;
+    eint_chan_conf.filter_input_signal = false;
+    extint_chan_set_config(6, &eint_chan_conf);
 
-    extint_register_callback(extint_B_callback, 7, EXTINT_CALLBACK_TYPE_DETECT);
-    extint_chan_enable_callback(7, EXTINT_CALLBACK_TYPE_DETECT);
+    //extint_register_callback(extint_A_callback, 4, EXTINT_CALLBACK_TYPE_DETECT);
+    //extint_chan_enable_callback(4, EXTINT_CALLBACK_TYPE_DETECT);
+
+    //extint_register_callback(extint_B_callback, 7, EXTINT_CALLBACK_TYPE_DETECT);
+    //extint_chan_enable_callback(7, EXTINT_CALLBACK_TYPE_DETECT);
+
+    extint_register_callback(extint_HV_callback, 6, EXTINT_CALLBACK_TYPE_DETECT);
+    extint_chan_enable_callback(6, EXTINT_CALLBACK_TYPE_DETECT);
 
     NVIC_SetPriority(EIC_IRQn, SYSTEM_INTERRUPT_PRIORITY_LEVEL_0); // very high prio.
 }
@@ -411,7 +435,7 @@ int main(void)
     uint8_t *ptr = 0x40000402; // RESET pin output
     *ptr |= 0x1;
 
-    PIN_OUTPUT(PORT_PA08);
+    //PIN_OUTPUT(PORT_PA08);
 
     SysTick_Config(system_gclk_gen_get_hz(GCLK_GENERATOR_0) / 1000);
 
@@ -425,8 +449,10 @@ int main(void)
     eMB_AddReadWriteReg((void *)&Trig_B, 12, 1);
     eMB_AddReadWriteReg((void *)&Adc_Plate_A, 13, 1);
     eMB_AddReadWriteReg((void *)&Adc_Plate_B, 14, 1);
-		eMB_AddReadWriteReg((void *)&Timeout_A, 15, 1);
-		eMB_AddReadWriteReg((void *)&Timeout_B, 16, 1);
+    eMB_AddReadWriteReg((void *)&Timeout_A, 15, 1);
+    eMB_AddReadWriteReg((void *)&Timeout_B, 16, 1);
+    eMB_AddReadWriteReg((void *)&Emc_Stop, 17, 1);
+    eMB_AddReadWriteReg((void *)&HV_Dedect, 18, 1);
 
     while(1)
     {
@@ -442,12 +468,14 @@ int main(void)
             (PORT->Group[0]).PMUX[8].reg = 0x4; // pin periph. on PA16
             (PORT->Group[0]).PINCFG[16].reg = 0x01; // pin periph. on	PA16
             tc_set_compare_value(&tc_instance, 0, Pulse_Width_A);
+            extint_enable_events(&extint_event_conf_chA);
             tc_start_counter(&tc_instance);
         }
         if(Trig_B)
         {
             Trig_B = 0;
-            Timeout_B = 0;						
+            Timeout_B = 0;
+            extint_enable_events(&extint_event_conf_chB);
             tcc_restart_counter(&tcc_instance);
         }
         wdt_reset_count();
