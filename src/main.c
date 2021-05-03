@@ -113,6 +113,8 @@ static void extint_HV_callback(void)
 {
     HV_Dedect = 1;
     Emc_Stop = 1;
+	  extint_disable_events(&extint_event_conf_chA);
+	  extint_disable_events(&extint_event_conf_chB);
 }
 /******************************************************************/
 void SysTick_Handler(void)
