@@ -7,6 +7,7 @@
  */
 
 #include <asf.h>
+#include "pi_controller.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -25,8 +26,9 @@ typedef enum
     NUMBEROFADC
 } ADC_List_t;
 
-#define PWM_WIDTH         300
-#define PWM_PERIOD        5000
+#define PWM_MIN_LIMIT     300    // ~6.5uS
+#define PWM_PERIOD        1500   // timeout // coskun TEST
+#define PWM_MAX_LIMIT     1000   // ~21uS
 
 static uint16_t raw_result;
 static uint16_t Adc_Buffer[NUMBEROFADC];
@@ -52,8 +54,14 @@ static volatile uint16_t Timeout_B = 0;
 static volatile uint16_t Emc_Stop = 1;
 static volatile uint16_t HV_Dedect = 0;
 
-static volatile uint32_t Pulse_Width_A = PWM_WIDTH;
-static volatile uint32_t Pulse_Width_B = PWM_WIDTH;
+static volatile uint32_t Pulse_Width_A = PWM_MIN_LIMIT;
+static volatile uint32_t Pulse_Width_B = PWM_MIN_LIMIT;
+
+static volatile uint16_t Measure_PowerA = 0;
+static volatile uint16_t Measure_PowerB = 0;
+
+static volatile uint16_t Set_PowerA = 0;
+static volatile uint16_t Set_PowerB = 0;
 
 static struct tc_module tc_instance;
 static struct tcc_module tcc_instance;
@@ -63,6 +71,30 @@ static struct adc_config conf_adc;
 struct extint_events extint_event_conf_chA;
 struct extint_events extint_event_conf_chB;
 
+PI_Controller PI_ChannelA={
+	.Kp=128,
+	.Ki=16,
+	.limMin=PWM_MIN_LIMIT * 1024,
+	.limMax=PWM_MAX_LIMIT	* 1024
+};
+PI_Controller PI_ChannelB = {
+	.Kp=128,
+	.Ki=16,
+	.limMin=PWM_MIN_LIMIT * 1024,
+	.limMax=PWM_MAX_LIMIT	* 1024
+};
+PI_Controller PI_NTC_CoolerA = {
+	.Kp=128,
+	.Ki=16,
+	.limMin=PWM_MIN_LIMIT * 1024,
+	.limMax=PWM_MAX_LIMIT	* 1024
+};
+PI_Controller PI_NTC_CoolerB = {
+	.Kp=128,
+	.Ki=16,
+	.limMin=PWM_MIN_LIMIT * 1024,
+	.limMax=PWM_MAX_LIMIT	* 1024
+};
 #define PIN_INPUT(x)  	((PORT->Group[0]).DIRCLR.reg = x)
 #define PIN_OUTPUT(x)  	((PORT->Group[0]).DIRSET.reg = x)
 
@@ -80,10 +112,14 @@ static void tc_chA_timeout(struct tc_module *const module_inst)
 //    PIN_LOW(PORT_PA08); // TEST
 //    PIN_HIGH(PORT_PA08);// TEST
 //    PIN_LOW(PORT_PA08); // TEST
-    PIN_HIGH(PORT_PA16);
-    (PORT->Group[0]).PMUX[8].reg = 0x0; // pin periph. off PA16
-    (PORT->Group[0]).PINCFG[16].reg = 0x0; // pin periph. off PA16
-    extint_disable_events(&extint_event_conf_chA);
+//    PIN_HIGH(PORT_PA16);
+//    (PORT->Group[0]).PMUX[8].reg = 0x0; // pin periph. off PA16
+//    (PORT->Group[0]).PINCFG[16].reg = 0x0; // pin periph. off PA16
+//    extint_disable_events(&extint_event_conf_chA);
+
+    tc_set_compare_value(&tc_instance, 0, Pulse_Width_A); // coskun TEST
+    tc_start_counter(&tc_instance);// coskun TEST
+
     Timeout_A = 1;
 }
 /******************************************************************/
@@ -136,16 +172,16 @@ static void adc_complete_callback(struct adc_module *const module)
         if(Plate_Switch == 127)
         {
             Adc_Plate_A = Adc_Buffer[ePNTC_ADC];
-            PIN_LOW(PORT_PA23);
-            PIN_OUTPUT(PORT_PA23);
-            PIN_INPUT(PORT_PA22);
+            //PIN_LOW(PORT_PA23);
+            //PIN_OUTPUT(PORT_PA23);// coskun TEST
+            //PIN_INPUT(PORT_PA22);
         }
         else if(Plate_Switch == 255)
         {
             Adc_Plate_B = Adc_Buffer[ePNTC_ADC];
-            PIN_LOW(PORT_PA22);
-            PIN_OUTPUT(PORT_PA22);
-            PIN_INPUT(PORT_PA23);
+            //PIN_LOW(PORT_PA22);
+            //PIN_OUTPUT(PORT_PA22);// coskun TEST
+            //PIN_INPUT(PORT_PA23);
         }
     }
     ADCs++;
@@ -188,6 +224,68 @@ static void adc_complete_callback(struct adc_module *const module)
         adc_set_gain(&adc_instance, ADC_GAIN_FACTOR_1X);
     }
     adc_read_buffer_job(&adc_instance, &raw_result, 1);
+    
+    //--------- PI control ----------
+    if(ADCs == (eCURR1_ADC - 1))
+    {
+				Measure_PowerA = (Adc_Buffer[eCURR1_ADC] * 100) / 468;
+        int32_t temp = PI_Update(&PI_ChannelA, Set_PowerA, Adc_Buffer[eVIN_ADC]);
+				temp >>= 10; // prescaler 1024
+        if(temp < Pulse_Width_A)
+        {
+            Pulse_Width_A -= 1;
+        }
+        else if(temp > Pulse_Width_A)
+        {
+            Pulse_Width_A += 1;
+        }
+    }
+    //-------------------------------
+    if(ADCs == (eCURR2_ADC - 1))
+    {
+				Measure_PowerB = (Adc_Buffer[eCURR2_ADC] * 100) / 468;
+        int32_t temp = PI_Update(&PI_ChannelB, Set_PowerB, Measure_PowerB);
+				temp >>= 10; // prescaler 1024
+        if(temp < Pulse_Width_B)
+        {
+            Pulse_Width_B -= 1;
+        }
+        else if(temp > Pulse_Width_B)
+        {
+            Pulse_Width_B += 1;
+        }
+    }
+    //-------------------------------    
+    if(ADCs == (eNTC1_ADC - 1))
+    {
+				//Measure_PowerB = (Adc_Buffer[eNTC1_ADC] * 100) / 468;
+        int32_t temp = PI_Update(&PI_NTC_CoolerA, Set_PowerB, Measure_PowerB);
+//				temp >>= 10; // prescaler 1024
+//        if(temp < Pulse_Width_B)
+//        {
+//            Pulse_Width_B -= 1;
+//        }
+//        else if(temp > Pulse_Width_B)
+//        {
+//            Pulse_Width_B += 1;
+//        }
+    }
+    //-------------------------------		    
+    if(ADCs == (eNTC2_ADC - 1))
+    {
+				//Measure_PowerB = (Adc_Buffer[eNTC1_ADC] * 100) / 468;
+        int32_t temp = PI_Update(&PI_NTC_CoolerB, Set_PowerB, Measure_PowerB);
+//				temp >>= 10; // prescaler 1024
+//        if(temp < Pulse_Width_B)
+//        {
+//            Pulse_Width_B -= 1;
+//        }
+//        else if(temp > Pulse_Width_B)
+//        {
+//            Pulse_Width_B += 1;
+//        }
+    }
+    //-------------------------------			
 }
 /******************************************************************/
 /******************************************************************/
@@ -276,7 +374,7 @@ static void configure_tc(void)
     config_tc.count_direction          = TC_COUNT_DIRECTION_UP;
     config_tc.counter_16_bit.value     = 0;
     config_tc.counter_16_bit.compare_capture_channel[0] = 0;
-    config_tc.counter_16_bit.compare_capture_channel[1] = 5000;
+    config_tc.counter_16_bit.compare_capture_channel[1] = PWM_PERIOD;
     tc_init(&tc_instance, TC1, &config_tc);
 
     //tc_register_callback(&tc_instance, tc_chA_overflow, TC_CALLBACK_OVERFLOW);
@@ -383,9 +481,12 @@ static void configure_extint(void)
 static void configure_adc(void)
 {
     adc_get_config_defaults(&conf_adc);
+    conf_adc.accumulate_samples = ADC_ACCUMULATE_SAMPLES_128;
+    conf_adc.divide_result = ADC_DIVIDE_RESULT_16;
+    conf_adc.resolution  = ADC_RESOLUTION_CUSTOM;
     conf_adc.clock_source = GCLK_GENERATOR_0;
-    conf_adc.reference = ADC_REFERENCE_INTVCC1;
-    conf_adc.clock_prescaler = ADC_CTRLB_PRESCALER_DIV64;
+    conf_adc.reference = ADC_REFERENCE_INT1V;
+    conf_adc.clock_prescaler = ADC_CTRLB_PRESCALER_DIV32;
     conf_adc.positive_input = ADC_POSITIVE_INPUT_PIN7;
     conf_adc.negative_input = ADC_NEGATIVE_INPUT_GND;
     adc_init(&adc_instance, ADC, &conf_adc);
@@ -455,6 +556,16 @@ int main(void)
     eMB_AddReadWriteReg((void *)&Timeout_B, 16, 1);
     eMB_AddReadWriteReg((void *)&Emc_Stop, 17, 1);
     eMB_AddReadWriteReg((void *)&HV_Dedect, 18, 1);
+    eMB_AddReadWriteReg((void *)&Measure_PowerA, 19, 1);
+    eMB_AddReadWriteReg((void *)&Measure_PowerB, 20, 1);
+    eMB_AddReadWriteReg((void *)&Set_PowerA, 21, 1);
+    eMB_AddReadWriteReg((void *)&Set_PowerB, 22, 1);
+
+    wdt_reset_count();
+    delay_ms(400);
+
+    PI_Init(&PI_ChannelA);
+    PI_Init(&PI_ChannelB);
 
     while(1)
     {
