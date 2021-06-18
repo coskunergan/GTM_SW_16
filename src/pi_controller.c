@@ -11,21 +11,29 @@
 /******************************************************************/
 /******************************************************************/
 /******************************************************************/
-void PI_Init(PI_Controller *pi)
+void PI_Interger_Init(PI_Controller *pi)
 {
     pi->integrator = 0;
     pi->prevError = 0;
     pi->out = 0;
+		pi->limMax <<= PI_CONTROL_FACTOR;
+		pi->limMin <<= PI_CONTROL_FACTOR;
 }
 /******************************************************************/
-int32_t PI_Update(PI_Controller *pi, int32_t setpoint, int32_t measurement)
+int32_t PI_Interger_Update(PI_Controller *pi, uint32_t setpoint, uint32_t measurement)
 {
     int32_t limMaxInt;
     int32_t limMinInt;
+    int32_t error;
+    int32_t proportional;
 
-    int32_t error = (setpoint - measurement);
+    setpoint <<= PI_CONTROL_FACTOR;
 	
-		int32_t proportional = (error * pi->Kp);
+    measurement <<= PI_CONTROL_FACTOR;
+
+    error = (int32_t)setpoint - (int32_t)measurement;
+
+    proportional = (error * pi->Kp);
 
     pi->integrator = pi->integrator + (error + pi->prevError) * pi->Ki;
 
@@ -59,7 +67,7 @@ int32_t PI_Update(PI_Controller *pi, int32_t setpoint, int32_t measurement)
     //---------------
 
     pi->out = proportional + pi->integrator;
-
+				
     //---------------
     if(pi->out > pi->limMax)
     {
@@ -70,6 +78,8 @@ int32_t PI_Update(PI_Controller *pi, int32_t setpoint, int32_t measurement)
         pi->out = pi->limMin;
     }
     //---------------
+		
+		pi->out >>= PI_CONTROL_FACTOR;
 
     pi->prevError = error;
 
@@ -78,3 +88,4 @@ int32_t PI_Update(PI_Controller *pi, int32_t setpoint, int32_t measurement)
 /******************************************************************/
 /******************************************************************/
 /******************************************************************/
+

@@ -11,6 +11,8 @@
 
 #include <asf.h>
 
+#define PI_CONTROL_FACTOR 10
+
 typedef struct
 {
     int32_t Kp;
@@ -22,7 +24,7 @@ typedef struct
     int32_t out;
 } PI_Controller;
 
-void PI_Init(PI_Controller *pi);
-int32_t PI_Update(PI_Controller *pi, int32_t setpoint,int32_t measurement);
+void PI_Interger_Init(PI_Controller *pi);
+int32_t PI_Interger_Update(PI_Controller *pi, uint32_t setpoint, uint32_t measurement);
 
 #endif /* PI_CONTROLLER_H */
