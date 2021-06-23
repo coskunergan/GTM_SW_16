@@ -26,14 +26,14 @@ typedef enum
     NUMBEROFADC
 } ADC_List_t;
 
-#define PWM_MIN_LIMIT     200    // ~6.5uS
+#define PWM_MIN_LIMIT     350    // ~6.5uS
 #define PWM_PERIOD        5000   // timeout
-#define PWM_MAX_LIMIT     1000   // ~21uS
+#define PWM_MAX_LIMIT     450   // ~21uS
 
 #define VIN_CONVERT_TO_VOLT(x)  ((((x >> 4) * 89) - 67195) >> 10)
 
-#define POWER_COEF_A (940545 * 2) // denenecek
-#define POWER_COEF_B (940545 * 2) // denenecek
+#define POWER_COEF_A (1060765) // denenecek
+#define POWER_COEF_B (1060765) // denenecek
 
 static uint16_t raw_result;
 static uint16_t Adc_Buffer[NUMBEROFADC];
@@ -41,19 +41,8 @@ static uint16_t Adc_Buffer[NUMBEROFADC];
 static uint16_t Adc_Plate_A;
 static uint16_t Adc_Plate_B;
 
-static volatile uint32_t Systick_Count = 0;
-
-static volatile uint8_t pulse_on_A = 0;
-static volatile uint8_t pulse_on_B = 0;
-
-static volatile uint32_t Capture_A;
-static volatile uint32_t Capture_B;
-
-static volatile uint32_t Start_A;
-static volatile uint32_t Start_B;
-
-static volatile uint16_t Trig_A = 0;
-static volatile uint16_t Trig_B = 0;
+static volatile uint16_t Soft_StartA = 0;
+static volatile uint16_t Soft_StartB = 0;
 static volatile uint16_t Timeout_A = 0;
 static volatile uint16_t Timeout_B = 0;
 static volatile uint16_t Emc_Stop = 1;
@@ -68,8 +57,8 @@ static volatile uint16_t Measure_PowerB = 0;
 static volatile uint16_t Set_PowerA = 0;
 static volatile uint16_t Set_PowerB = 0;
 
-static volatile uint16_t Pulse_CountA = 0;
-static volatile uint16_t Pulse_CountB = 0;
+static volatile uint16_t Soft_StopA = 0;
+static volatile uint16_t Soft_StopB = 0;
 
 static volatile uint16_t Vin_Volt = 0;
 
@@ -157,11 +146,11 @@ static void tcc_chA_timeout(struct tcc_module *const module_inst)
 //    PIN_LOW(PORT_PA08); // TEST
 //    PIN_HIGH(PORT_PA08);// TEST
 //    PIN_LOW(PORT_PA08); // TEST
-		PIN_HIGH(PORT_PA25);
-		(PORT->Group[0]).PMUX[12].reg = 0x0; // pin periph. off PA24
-		(PORT->Group[0]).PINCFG[25].reg = 0x0; // pin periph. off PA24
+    PIN_HIGH(PORT_PA25);
+    (PORT->Group[0]).PMUX[12].reg = 0x0; // pin periph. off PA24
+    (PORT->Group[0]).PINCFG[25].reg = 0x0; // pin periph. off PA24
     extint_disable_events(&extint_event_conf_chA);
-	
+
     Timeout_A = 1;
 }
 /******************************************************************/
@@ -183,7 +172,15 @@ static void extint_HV_callback(void)
 {
     HV_Dedect = 1;
     Emc_Stop = 1;
+
+    PIN_HIGH(PORT_PA25);
+    (PORT->Group[0]).PMUX[12].reg = 0x0; // pin periph. off PA24
+    (PORT->Group[0]).PINCFG[25].reg = 0x0; // pin periph. off PA24
     extint_disable_events(&extint_event_conf_chA);
+
+    PIN_HIGH(PORT_PA16);
+    (PORT->Group[0]).PMUX[8].reg = 0x0; // pin periph. off PA16
+    (PORT->Group[0]).PINCFG[16].reg = 0x0; // pin periph. off PA16
     extint_disable_events(&extint_event_conf_chB);
 }
 /******************************************************************/
@@ -290,7 +287,7 @@ static void adc_complete_callback(struct adc_module *const module)
 
             break;
         case eCURR1_ADC:
-						Measure_PowerA = (Adc_Buffer[eCURR1_ADC] * Adc_Buffer[eVIN_ADC]) / POWER_COEF_A;
+            Measure_PowerA = (Adc_Buffer[eCURR1_ADC] * Adc_Buffer[eVIN_ADC]) / POWER_COEF_A;
             Pulse_Width_A = PI_Interger_Update(&PI_ChannelA, Set_PowerA, Measure_PowerA);
             break;
         case eVCE1_ADC:
@@ -300,7 +297,7 @@ static void adc_complete_callback(struct adc_module *const module)
 
             break;
         case eVIN_ADC:
-					  Vin_Volt = VIN_CONVERT_TO_VOLT(Adc_Buffer[eVIN_ADC]);          
+            Vin_Volt = VIN_CONVERT_TO_VOLT(Adc_Buffer[eVIN_ADC]);
             break;
         case eCURR2_ADC:
             Measure_PowerB = (Adc_Buffer[eCURR2_ADC] * Adc_Buffer[eVIN_ADC]) / POWER_COEF_B;
@@ -573,15 +570,15 @@ int main(void)
 
     wdt_reset_count();
     delay_ms(400);
-		
+
     /*Configure Modbus Lib */
     Init_Modbus();
 
     eMB_AddReadWriteReg(&Adc_Buffer, 1, 8);
     eMB_AddReadWriteReg((void *)&Pulse_Width_A, 9, 1);
     eMB_AddReadWriteReg((void *)&Pulse_Width_B, 10, 1);
-    eMB_AddReadWriteReg((void *)&Trig_A, 11, 1);
-    eMB_AddReadWriteReg((void *)&Trig_B, 12, 1);
+    eMB_AddReadWriteReg((void *)&Soft_StartA, 11, 1);
+    eMB_AddReadWriteReg((void *)&Soft_StartB, 12, 1);
     eMB_AddReadWriteReg((void *)&Adc_Plate_A, 13, 1);
     eMB_AddReadWriteReg((void *)&Adc_Plate_B, 14, 1);
     eMB_AddReadWriteReg((void *)&Timeout_A, 15, 1);
@@ -593,31 +590,53 @@ int main(void)
     eMB_AddReadWriteReg((void *)&Set_PowerA, 21, 1);
     eMB_AddReadWriteReg((void *)&Set_PowerB, 22, 1);
     eMB_AddReadWriteReg((void *)&Vin_Volt, 23, 1);
-		eMB_AddReadWriteReg((void *)&Pulse_CountA, 24, 1);
-		eMB_AddReadWriteReg((void *)&Pulse_CountB, 25, 1);
-		
+    eMB_AddReadWriteReg((void *)&Soft_StopA, 24, 1);
+    eMB_AddReadWriteReg((void *)&Soft_StopB, 25, 1);
 
-    PI_Interger_Init(&PI_ChannelA);
-    PI_Interger_Init(&PI_ChannelB);		
+    Soft_StopA = 1;
+    Soft_StopB = 1;
 
     while(1)
-    {        
-        tcc_set_compare_value(&tcc_instance, 1, Pulse_Width_A);
-				tc_set_compare_value(&tc_instance, TC_COMPARE_CAPTURE_CHANNEL_0, Pulse_Width_B);
-        if(Trig_A)
+    {
+        //-----------------------
+        if(Soft_StopA)
         {
-            Trig_A = 0;
+            Soft_StopA = 0;
+            PIN_HIGH(PORT_PA25);
+            (PORT->Group[0]).PMUX[12].reg = 0x0; // pin periph. off PA24
+            (PORT->Group[0]).PINCFG[25].reg = 0x0; // pin periph. off PA24
+            extint_disable_events(&extint_event_conf_chA);
+        }
+        else if(Soft_StartA)
+        {
+            Soft_StartA = 0;
+            PI_Interger_Init(&PI_ChannelA);
             Timeout_A = 0;
-						// peripheral açilirken pinin düsmemesi için gerekli islemler!
+            Pulse_Width_A = PWM_MIN_LIMIT;
+            // peripheral açilirken pinin düsmemesi için gerekli islemler!
+            tcc_set_compare_value(&tcc_instance, 1, 0);
+            tcc_restart_counter(&tcc_instance);
             (PORT->Group[0]).PMUX[12].reg = 0x50; // pin periph. on PA25
             (PORT->Group[0]).PINCFG[25].reg = 0x01; // pin periph. on	PA25
+            tcc_set_compare_value(&tcc_instance, 1, Pulse_Width_A);
             extint_enable_events(&extint_event_conf_chA);
             tcc_restart_counter(&tcc_instance);
         }
-        if(Trig_B)
+        //-----------------------
+        if(Soft_StopB)
         {
-            Trig_B = 0;
+            Soft_StopB = 0;
+            PIN_HIGH(PORT_PA16);
+            (PORT->Group[0]).PMUX[8].reg = 0x0; // pin periph. off PA16
+            (PORT->Group[0]).PINCFG[16].reg = 0x0; // pin periph. off PA16
+            extint_disable_events(&extint_event_conf_chB);
+        }
+        else if(Soft_StartB)
+        {
+            Soft_StartB = 0;
+            PI_Interger_Init(&PI_ChannelB);
             Timeout_B = 0;
+            Pulse_Width_B = PWM_MIN_LIMIT;
             // peripheral açilirken pinin düsmemesi için gerekli islemler!
             tc_set_compare_value(&tc_instance, TC_COMPARE_CAPTURE_CHANNEL_0, 0);
             tc_start_counter(&tc_instance);
@@ -626,9 +645,14 @@ int main(void)
             tc_set_compare_value(&tc_instance, TC_COMPARE_CAPTURE_CHANNEL_0, Pulse_Width_B);
             extint_enable_events(&extint_event_conf_chB);
             tc_start_counter(&tc_instance);
-        }				
+        }
+        //-----------------------
+        tcc_set_compare_value(&tcc_instance, 1, Pulse_Width_A);
+        tc_set_compare_value(&tc_instance, TC_COMPARE_CAPTURE_CHANNEL_0, Pulse_Width_B);
+        //-----------------------
         wdt_reset_count();
         Procces_Modbus();
+        //-----------------------
     }
 }
 /******************************************************************/
