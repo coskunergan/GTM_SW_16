@@ -26,16 +26,14 @@ typedef enum
     NUMBEROFADC
 } ADC_List_t;
 
-#define PWM_MIN_LIMIT     300    // ~6.5uS
-#define PWM_PERIOD        1500   // timeout // coskun TEST
+#define PWM_MIN_LIMIT     200    // ~6.5uS
+#define PWM_PERIOD        5000   // timeout
 #define PWM_MAX_LIMIT     1000   // ~21uS
 
-#define PI_UPDATE_MS   5
+#define VIN_CONVERT_TO_VOLT(x)  ((((x >> 4) * 89) - 67195) >> 10)
 
-#define VIN_CONVERT_TO_VOLT(x)  (((x*89)-67195) >> 10)
-
-#define POWER_COEF_A 3424 // denenecek
-#define POWER_COEF_B 3424 // denenecek
+#define POWER_COEF_A (940545 * 2) // denenecek
+#define POWER_COEF_B (940545 * 2) // denenecek
 
 static uint16_t raw_result;
 static uint16_t Adc_Buffer[NUMBEROFADC];
@@ -70,6 +68,9 @@ static volatile uint16_t Measure_PowerB = 0;
 static volatile uint16_t Set_PowerA = 0;
 static volatile uint16_t Set_PowerB = 0;
 
+static volatile uint16_t Pulse_CountA = 0;
+static volatile uint16_t Pulse_CountB = 0;
+
 static volatile uint16_t Vin_Volt = 0;
 
 static struct tc_module tc_instance;
@@ -82,42 +83,42 @@ struct extint_events extint_event_conf_chB;
 
 PI_Controller PI_ChannelA =
 {
-    .Kp = 1024,
+    .Kp = 256,
     .Ki = 128,
     .limMin = PWM_MIN_LIMIT,
     .limMax = PWM_MAX_LIMIT
 };
 PI_Controller PI_ChannelB =
 {
-    .Kp = 1024,
+    .Kp = 256,
     .Ki = 128,
     .limMin = PWM_MIN_LIMIT,
     .limMax = PWM_MAX_LIMIT
 };
 PI_Controller PI_NTC_CoolerA =
 {
-    .Kp = 1024,
+    .Kp = 256,
     .Ki = 128,
     .limMin = PWM_MIN_LIMIT,
     .limMax = PWM_MAX_LIMIT
 };
 PI_Controller PI_NTC_CoolerB =
 {
-    .Kp = 1024,
+    .Kp = 256,
     .Ki = 128,
     .limMin = PWM_MIN_LIMIT,
     .limMax = PWM_MAX_LIMIT
 };
 PI_Controller PI_NTC_PlateA =
 {
-    .Kp = 1024,
+    .Kp = 256,
     .Ki = 128,
     .limMin = PWM_MIN_LIMIT,
     .limMax = PWM_MAX_LIMIT
 };
 PI_Controller PI_NTC_PlateB =
 {
-    .Kp = 1024,
+    .Kp = 256,
     .Ki = 128,
     .limMin = PWM_MIN_LIMIT,
     .limMax = PWM_MAX_LIMIT
@@ -133,7 +134,7 @@ PI_Controller PI_NTC_PlateB =
 /******************************************************************/
 /******************************************************************/
 /******************************************************************/
-static void tc_chA_timeout(struct tc_module *const module_inst)
+static void tc_chB_timeout(struct tc_module *const module_inst)
 {
 //    PIN_HIGH(PORT_PA08);// TEST
 //    PIN_LOW(PORT_PA08); // TEST
@@ -142,34 +143,40 @@ static void tc_chA_timeout(struct tc_module *const module_inst)
     PIN_HIGH(PORT_PA16);
     (PORT->Group[0]).PMUX[8].reg = 0x0; // pin periph. off PA16
     (PORT->Group[0]).PINCFG[16].reg = 0x0; // pin periph. off PA16
-    extint_disable_events(&extint_event_conf_chA);
+    extint_disable_events(&extint_event_conf_chB);
 
-    //tc_set_compare_value(&tc_instance, TC_COMPARE_CAPTURE_CHANNEL_0, Pulse_Width_A); // coskun TEST
+    //tc_set_compare_value(&tc_instance, TC_COMPARE_CAPTURE_CHANNEL_0, Pulse_Width_B); // coskun TEST
     //tc_start_counter(&tc_instance);// coskun TEST
 
-    Timeout_A = 1;
+    Timeout_B = 1;
 }
 /******************************************************************/
-static void tcc_chB_timeout(struct tcc_module *const module_inst)
+static void tcc_chA_timeout(struct tcc_module *const module_inst)
 {
 //    PIN_HIGH(PORT_PA08);// TEST
 //    PIN_LOW(PORT_PA08); // TEST
 //    PIN_HIGH(PORT_PA08);// TEST
 //    PIN_LOW(PORT_PA08); // TEST
-    extint_disable_events(&extint_event_conf_chB);
-    Timeout_B = 1;
+		PIN_HIGH(PORT_PA25);
+		(PORT->Group[0]).PMUX[12].reg = 0x0; // pin periph. off PA24
+		(PORT->Group[0]).PINCFG[25].reg = 0x0; // pin periph. off PA24
+    extint_disable_events(&extint_event_conf_chA);
+	
+    Timeout_A = 1;
 }
 /******************************************************************/
 //static void extint_A_callback(void) // off
 //{
-//    PIN_HIGH(PORT_PA08);
-//    PIN_LOW(PORT_PA08);
+////    PIN_HIGH(PORT_PA08);
+////    PIN_LOW(PORT_PA08);
+//			Pulse_CountA++;
 //}
-/******************************************************************/
+///******************************************************************/
 //static void extint_B_callback(void) // off
 //{
-//    PIN_HIGH(PORT_PA08);
-//    PIN_LOW(PORT_PA08);
+////    PIN_HIGH(PORT_PA08);
+////    PIN_LOW(PORT_PA08);
+//			Pulse_CountB++;
 //}
 /******************************************************************/
 static void extint_HV_callback(void)
@@ -183,52 +190,29 @@ static void extint_HV_callback(void)
 void PI_Calculator(void) // total ~20uSn for 48MHz
 {
     volatile int32_t temp;
-		//-------------------------------
-    Vin_Volt = VIN_CONVERT_TO_VOLT(Adc_Buffer[eVIN_ADC]);
-    //-------------------------------
-    Measure_PowerA = (Adc_Buffer[eCURR1_ADC] * Adc_Buffer[eVIN_ADC]) / POWER_COEF_A;
-    temp = PI_Interger_Update(&PI_ChannelA, Set_PowerA, Adc_Buffer[eVIN_ADC]);
-    if(temp < Pulse_Width_A)
-    {
-        Pulse_Width_A -= 1;
-    }
-    else if(temp > Pulse_Width_A)
-    {
-        Pulse_Width_A += 1;
-    }
-    //-------------------------------
-    Measure_PowerB = (Adc_Buffer[eCURR2_ADC] * Adc_Buffer[eVIN_ADC]) / POWER_COEF_B;
-    temp = PI_Interger_Update(&PI_ChannelB, Set_PowerB, Measure_PowerB);
-    if(temp < Pulse_Width_B)
-    {
-        Pulse_Width_B -= 1;
-    }
-    else if(temp > Pulse_Width_B)
-    {
-        Pulse_Width_B += 1;
-    }
-    //-------------------------------
-    temp = PI_Interger_Update(&PI_NTC_CoolerA, temp, Measure_PowerB);
-    //-------------------------------
-    temp = PI_Interger_Update(&PI_NTC_CoolerB, temp, Measure_PowerB);
-    //-------------------------------
-    temp = PI_Interger_Update(&PI_NTC_PlateA, temp, Measure_PowerB);
-    //-------------------------------
-    temp = PI_Interger_Update(&PI_NTC_PlateB, temp, Measure_PowerB);
-    //-------------------------------
+//    //-------------------------------
+//    Vin_Volt = VIN_CONVERT_TO_VOLT(Adc_Buffer[eVIN_ADC]);
+//    //-------------------------------
+//    //Measure_PowerA = (Adc_Buffer[eCURR1_ADC] * Adc_Buffer[eVIN_ADC]) / POWER_COEF_A;
+
+//    //-------------------------------
+
+//    //-------------------------------
+//    temp = PI_Interger_Update(&PI_NTC_CoolerA, temp, Measure_PowerB);
+//    //-------------------------------
+//    temp = PI_Interger_Update(&PI_NTC_CoolerB, temp, Measure_PowerB);
+//    //-------------------------------
+//    temp = PI_Interger_Update(&PI_NTC_PlateA, temp, Measure_PowerB);
+//    //-------------------------------
+//    temp = PI_Interger_Update(&PI_NTC_PlateB, temp, Measure_PowerB);
+//    //-------------------------------
 }
 /******************************************************************/
 void SysTick_Handler(void)
 {
-    static uint8_t per = 0;
     if(Emc_Stop == 0)
     {
         PIN_TOGGLE(PORT_PA28);
-    }
-    if(per++ >= PI_UPDATE_MS)
-    {
-        per = 0;
-        PI_Calculator();
     }
 }
 /******************************************************************/
@@ -236,6 +220,9 @@ static void adc_complete_callback(struct adc_module *const module)
 {
     static uint8_t Plate_Switch = 0;
     static ADC_List_t ADCs = ePNTC_ADC;
+    ADC_List_t LastReadADC;
+    volatile int32_t temp;
+
     Adc_Buffer[ADCs] = raw_result;
     if(ADCs == ePNTC_ADC)
     {
@@ -255,6 +242,7 @@ static void adc_complete_callback(struct adc_module *const module)
             //PIN_INPUT(PORT_PA23);
         }
     }
+    LastReadADC = ADCs;
     ADCs++;
     ADCs %= NUMBEROFADC;
     switch(ADCs)
@@ -295,7 +283,38 @@ static void adc_complete_callback(struct adc_module *const module)
         adc_set_gain(&adc_instance, ADC_GAIN_FACTOR_1X);
     }
     adc_read_buffer_job(&adc_instance, &raw_result, 1);
+    //----------------------------
+    switch(LastReadADC)
+    {
+        case ePNTC_ADC:
 
+            break;
+        case eCURR1_ADC:
+						Measure_PowerA = (Adc_Buffer[eCURR1_ADC] * Adc_Buffer[eVIN_ADC]) / POWER_COEF_A;
+            Pulse_Width_A = PI_Interger_Update(&PI_ChannelA, Set_PowerA, Measure_PowerA);
+            break;
+        case eVCE1_ADC:
+
+            break;
+        case eNTC1_ADC:
+
+            break;
+        case eVIN_ADC:
+					  Vin_Volt = VIN_CONVERT_TO_VOLT(Adc_Buffer[eVIN_ADC]);          
+            break;
+        case eCURR2_ADC:
+            Measure_PowerB = (Adc_Buffer[eCURR2_ADC] * Adc_Buffer[eVIN_ADC]) / POWER_COEF_B;
+            Pulse_Width_B = PI_Interger_Update(&PI_ChannelB, Set_PowerB, Measure_PowerB);
+            break;
+        case eVCE2_ADC:
+
+            break;
+        case eNTC2_ADC:
+
+            break;
+        default:
+            break;
+    }
 }
 /******************************************************************/
 /******************************************************************/
@@ -330,7 +349,7 @@ static void configure_tcc(void)
 
     tcc_init(&tcc_instance, TCC0, &config_tcc);
 
-    tcc_register_callback(&tcc_instance, tcc_chB_timeout, TCC_CALLBACK_OVERFLOW);
+    tcc_register_callback(&tcc_instance, tcc_chA_timeout, TCC_CALLBACK_OVERFLOW);
     tcc_enable_callback(&tcc_instance, TCC_CALLBACK_OVERFLOW);
 
     struct tcc_events tcc_events =
@@ -341,9 +360,9 @@ static void configure_tcc(void)
     };
     tcc_enable_events(&tcc_instance, &tcc_events);
 
-    memset(&extint_event_conf_chB, 0, sizeof(struct extint_events));
-    extint_event_conf_chB.generate_event_on_detect[4] = true;
-    extint_enable_events(&extint_event_conf_chB);
+    memset(&extint_event_conf_chA, 0, sizeof(struct extint_events));
+    extint_event_conf_chA.generate_event_on_detect[4] = true;
+    extint_enable_events(&extint_event_conf_chA);
 
     struct events_config config;
     events_get_config_defaults(&config);
@@ -387,10 +406,10 @@ static void configure_tc(void)
     config_tc.counter_16_bit.compare_capture_channel[1] = PWM_PERIOD;
     tc_init(&tc_instance, TC1, &config_tc);
 
-    //tc_register_callback(&tc_instance, tc_chA_overflow, TC_CALLBACK_OVERFLOW);
+    //tc_register_callback(&tc_instance, tc_chB_overflow, TC_CALLBACK_OVERFLOW);
     //tc_enable_callback(&tc_instance, TC_CALLBACK_OVERFLOW);
 
-    tc_register_callback(&tc_instance, tc_chA_timeout, TC_CALLBACK_CC_CHANNEL1);
+    tc_register_callback(&tc_instance, tc_chB_timeout, TC_CALLBACK_CC_CHANNEL1);
     tc_enable_callback(&tc_instance, TC_CALLBACK_CC_CHANNEL1);
 
     struct tc_events conf_tcev;
@@ -404,9 +423,9 @@ static void configure_tc(void)
 
     tc_enable_events(&tc_instance, &conf_tcev);
 
-    memset(&extint_event_conf_chA, 0, sizeof(struct extint_events));
-    extint_event_conf_chA.generate_event_on_detect[7] = true;
-    extint_enable_events(&extint_event_conf_chA);
+    memset(&extint_event_conf_chB, 0, sizeof(struct extint_events));
+    extint_event_conf_chB.generate_event_on_detect[7] = true;
+    extint_enable_events(&extint_event_conf_chB);
 
     struct events_config config;
     events_get_config_defaults(&config);
@@ -459,28 +478,28 @@ static void configure_extint(void)
     eint_chan_conf.gpio_pin_mux       = MUX_PA24A_EIC_EXTINT4;
     eint_chan_conf.gpio_pin_pull      = EXTINT_PULL_UP;
     eint_chan_conf.detection_criteria = EXTINT_DETECT_FALLING;
-    eint_chan_conf.filter_input_signal = false;
+    eint_chan_conf.filter_input_signal = true;
     extint_chan_set_config(4, &eint_chan_conf);
 
     eint_chan_conf.gpio_pin           = PIN_PA09A_EIC_EXTINT7;
     eint_chan_conf.gpio_pin_mux       = MUX_PA09A_EIC_EXTINT7;
     eint_chan_conf.gpio_pin_pull      = EXTINT_PULL_UP;
     eint_chan_conf.detection_criteria = EXTINT_DETECT_FALLING;
-    eint_chan_conf.filter_input_signal = false;
+    eint_chan_conf.filter_input_signal = true;
     extint_chan_set_config(7, &eint_chan_conf);
 
     eint_chan_conf.gpio_pin           = PIN_PA08A_EIC_EXTINT6;
     eint_chan_conf.gpio_pin_mux       = MUX_PA08A_EIC_EXTINT6;
     eint_chan_conf.gpio_pin_pull      = EXTINT_PULL_NONE;
     eint_chan_conf.detection_criteria = EXTINT_DETECT_FALLING;
-    eint_chan_conf.filter_input_signal = false;
+    eint_chan_conf.filter_input_signal = true;
     extint_chan_set_config(6, &eint_chan_conf);
 
-    //extint_register_callback(extint_A_callback, 4, EXTINT_CALLBACK_TYPE_DETECT);
-    //extint_chan_enable_callback(4, EXTINT_CALLBACK_TYPE_DETECT);
+//	extint_register_callback(extint_A_callback, 4, EXTINT_CALLBACK_TYPE_DETECT);
+//	extint_chan_enable_callback(4, EXTINT_CALLBACK_TYPE_DETECT);
 
-    //extint_register_callback(extint_B_callback, 7, EXTINT_CALLBACK_TYPE_DETECT);
-    //extint_chan_enable_callback(7, EXTINT_CALLBACK_TYPE_DETECT);
+//	extint_register_callback(extint_B_callback, 7, EXTINT_CALLBACK_TYPE_DETECT);
+//	extint_chan_enable_callback(7, EXTINT_CALLBACK_TYPE_DETECT);
 
     extint_register_callback(extint_HV_callback, 6, EXTINT_CALLBACK_TYPE_DETECT);
     extint_chan_enable_callback(6, EXTINT_CALLBACK_TYPE_DETECT);
@@ -491,8 +510,8 @@ static void configure_extint(void)
 static void configure_adc(void)
 {
     adc_get_config_defaults(&conf_adc);
-    conf_adc.accumulate_samples = ADC_ACCUMULATE_SAMPLES_128;
-    conf_adc.divide_result = ADC_DIVIDE_RESULT_16;
+    conf_adc.accumulate_samples = ADC_ACCUMULATE_SAMPLES_256;
+    //.divide_result = ADC_DIVIDE_RESULT_16;
     conf_adc.resolution  = ADC_RESOLUTION_CUSTOM;
     conf_adc.clock_source = GCLK_GENERATOR_0;
     conf_adc.reference = ADC_REFERENCE_INT1V;
@@ -548,10 +567,13 @@ int main(void)
     uint8_t *ptr = 0x40000402; // RESET pin output
     *ptr |= 0x1;
 
-    PIN_OUTPUT(PORT_PA08);
+    //PIN_OUTPUT(PORT_PA08);
 
     SysTick_Config(system_gclk_gen_get_hz(GCLK_GENERATOR_0) / 1000);
 
+    wdt_reset_count();
+    delay_ms(400);
+		
     /*Configure Modbus Lib */
     Init_Modbus();
 
@@ -571,37 +593,40 @@ int main(void)
     eMB_AddReadWriteReg((void *)&Set_PowerA, 21, 1);
     eMB_AddReadWriteReg((void *)&Set_PowerB, 22, 1);
     eMB_AddReadWriteReg((void *)&Vin_Volt, 23, 1);
-
-    wdt_reset_count();
-    delay_ms(400);
+		eMB_AddReadWriteReg((void *)&Pulse_CountA, 24, 1);
+		eMB_AddReadWriteReg((void *)&Pulse_CountB, 25, 1);
+		
 
     PI_Interger_Init(&PI_ChannelA);
-    PI_Interger_Init(&PI_ChannelB);
+    PI_Interger_Init(&PI_ChannelB);		
 
     while(1)
-    {
-        tc_set_compare_value(&tc_instance, TC_COMPARE_CAPTURE_CHANNEL_0, Pulse_Width_A);
-        tcc_set_compare_value(&tcc_instance, 1, Pulse_Width_B);
+    {        
+        tcc_set_compare_value(&tcc_instance, 1, Pulse_Width_A);
+				tc_set_compare_value(&tc_instance, TC_COMPARE_CAPTURE_CHANNEL_0, Pulse_Width_B);
         if(Trig_A)
         {
             Trig_A = 0;
             Timeout_A = 0;
-            // peripheral açilirken pinin düsmemesi için gerekli islemler!
-            tc_set_compare_value(&tc_instance, TC_COMPARE_CAPTURE_CHANNEL_0, 0);
-            tc_start_counter(&tc_instance);
-            (PORT->Group[0]).PMUX[8].reg = 0x4; // pin periph. on PA16
-            (PORT->Group[0]).PINCFG[16].reg = 0x01; // pin periph. on	PA16
-            tc_set_compare_value(&tc_instance, TC_COMPARE_CAPTURE_CHANNEL_0, Pulse_Width_A);
+						// peripheral açilirken pinin düsmemesi için gerekli islemler!
+            (PORT->Group[0]).PMUX[12].reg = 0x50; // pin periph. on PA25
+            (PORT->Group[0]).PINCFG[25].reg = 0x01; // pin periph. on	PA25
             extint_enable_events(&extint_event_conf_chA);
-            tc_start_counter(&tc_instance);
+            tcc_restart_counter(&tcc_instance);
         }
         if(Trig_B)
         {
             Trig_B = 0;
             Timeout_B = 0;
+            // peripheral açilirken pinin düsmemesi için gerekli islemler!
+            tc_set_compare_value(&tc_instance, TC_COMPARE_CAPTURE_CHANNEL_0, 0);
+            tc_start_counter(&tc_instance);
+            (PORT->Group[0]).PMUX[8].reg = 0x4; // pin periph. on PA16
+            (PORT->Group[0]).PINCFG[16].reg = 0x01; // pin periph. on	PA16
+            tc_set_compare_value(&tc_instance, TC_COMPARE_CAPTURE_CHANNEL_0, Pulse_Width_B);
             extint_enable_events(&extint_event_conf_chB);
-            tcc_restart_counter(&tcc_instance);
-        }
+            tc_start_counter(&tc_instance);
+        }				
         wdt_reset_count();
         Procces_Modbus();
     }

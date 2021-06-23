@@ -16,26 +16,18 @@ void PI_Interger_Init(PI_Controller *pi)
     pi->integrator = 0;
     pi->prevError = 0;
     pi->out = 0;
-		pi->limMax <<= PI_CONTROL_FACTOR;
-		pi->limMin <<= PI_CONTROL_FACTOR;
 }
 /******************************************************************/
-int32_t PI_Interger_Update(PI_Controller *pi, uint32_t setpoint, uint32_t measurement)
+int32_t PI_Interger_Update(PI_Controller *pi, int32_t setpoint, int32_t measurement)
 {
     int32_t limMaxInt;
-    int32_t limMinInt;
-    int32_t error;
-    int32_t proportional;
+    int32_t limMinInt;    
 
-    setpoint <<= PI_CONTROL_FACTOR;
-	
-    measurement <<= PI_CONTROL_FACTOR;
+    int32_t error = setpoint - measurement;
 
-    error = (int32_t)setpoint - (int32_t)measurement;
+    int32_t  proportional = (error / pi->Kp);
 
-    proportional = (error * pi->Kp);
-
-    pi->integrator = pi->integrator + (error + pi->prevError) * pi->Ki;
+    pi->integrator = pi->integrator + (error + pi->prevError) / pi->Ki;
 
     //---------------
     if(pi->limMax > proportional)
@@ -78,8 +70,6 @@ int32_t PI_Interger_Update(PI_Controller *pi, uint32_t setpoint, uint32_t measur
         pi->out = pi->limMin;
     }
     //---------------
-		
-		pi->out >>= PI_CONTROL_FACTOR;
 
     pi->prevError = error;
 
