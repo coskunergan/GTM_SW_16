@@ -26,14 +26,17 @@ typedef enum
     NUMBEROFADC
 } ADC_List_t;
 
-#define PWM_MIN_LIMIT     350    // ~6.5uS
+#define PWM_MIN_LIMIT     500    // ~10.8uS
 #define PWM_PERIOD        5000   // timeout
-#define PWM_MAX_LIMIT     450   // ~21uS
+#define PWM_PERIOD_MIN    1500
+//#define PWM_MAX_LIMIT     800   // ~17.2uS //222V 1100W
+#define PWM_MAX_LIMIT       900   //222V 
+//#define PWM_MAX_LIMIT     700   // ~14.8uS   //222V 950W
 
 #define VIN_CONVERT_TO_VOLT(x)  ((((x >> 4) * 89) - 67195) >> 10)
 
-#define POWER_COEF_A (1060765) // denenecek
-#define POWER_COEF_B (1060765) // denenecek
+#define POWER_COEF_A (933472) // denenecek
+#define POWER_COEF_B (933472) // denenecek
 
 static uint16_t raw_result;
 static uint16_t Adc_Buffer[NUMBEROFADC];
@@ -60,6 +63,9 @@ static volatile uint16_t Set_PowerB = 0;
 static volatile uint16_t Soft_StopA = 0;
 static volatile uint16_t Soft_StopB = 0;
 
+static volatile uint16_t PeriodA = PWM_PERIOD;
+static volatile uint16_t PeriodB = PWM_PERIOD;
+
 static volatile uint16_t Vin_Volt = 0;
 
 static struct tc_module tc_instance;
@@ -72,15 +78,15 @@ struct extint_events extint_event_conf_chB;
 
 PI_Controller PI_ChannelA =
 {
-    .Kp = 256,
-    .Ki = 128,
+    .Kp = 512,
+    .Ki = 16,
     .limMin = PWM_MIN_LIMIT,
     .limMax = PWM_MAX_LIMIT
 };
 PI_Controller PI_ChannelB =
 {
-    .Kp = 256,
-    .Ki = 128,
+    .Kp = 512,
+    .Ki = 256,
     .limMin = PWM_MIN_LIMIT,
     .limMax = PWM_MAX_LIMIT
 };
@@ -132,7 +138,6 @@ static void tc_chB_timeout(struct tc_module *const module_inst)
     PIN_HIGH(PORT_PA16);
     (PORT->Group[0]).PMUX[8].reg = 0x0; // pin periph. off PA16
     (PORT->Group[0]).PINCFG[16].reg = 0x0; // pin periph. off PA16
-    extint_disable_events(&extint_event_conf_chB);
 
     //tc_set_compare_value(&tc_instance, TC_COMPARE_CAPTURE_CHANNEL_0, Pulse_Width_B); // coskun TEST
     //tc_start_counter(&tc_instance);// coskun TEST
@@ -142,24 +147,35 @@ static void tc_chB_timeout(struct tc_module *const module_inst)
 /******************************************************************/
 static void tcc_chA_timeout(struct tcc_module *const module_inst)
 {
-//    PIN_HIGH(PORT_PA08);// TEST
-//    PIN_LOW(PORT_PA08); // TEST
-//    PIN_HIGH(PORT_PA08);// TEST
-//    PIN_LOW(PORT_PA08); // TEST
-    PIN_HIGH(PORT_PA25);
-    (PORT->Group[0]).PMUX[12].reg = 0x0; // pin periph. off PA24
-    (PORT->Group[0]).PINCFG[25].reg = 0x0; // pin periph. off PA24
-    extint_disable_events(&extint_event_conf_chA);
-
-    Timeout_A = 1;
+    if(PeriodA < PWM_PERIOD)
+    {
+        PeriodA++;
+        tcc_set_top_value(&tcc_instance, PeriodA);
+    }
 }
 /******************************************************************/
-//static void extint_A_callback(void) // off
+//static void tcc_chA_timeout(struct tcc_module *const module_inst)
 //{
-////    PIN_HIGH(PORT_PA08);
-////    PIN_LOW(PORT_PA08);
-//			Pulse_CountA++;
+////    PIN_HIGH(PORT_PA08);// TEST
+////    PIN_LOW(PORT_PA08); // TEST
+////    PIN_HIGH(PORT_PA08);// TEST
+////    PIN_LOW(PORT_PA08); // TEST
+//    PIN_HIGH(PORT_PA25);
+//    (PORT->Group[0]).PMUX[12].reg = 0x0; // pin periph. off PA24
+//    (PORT->Group[0]).PINCFG[25].reg = 0x0; // pin periph. off PA24
+//    extint_disable_events(&extint_event_conf_chA);
+
+//    Timeout_A = 1;
 //}
+/******************************************************************/
+static void extint_A_callback(void) // tetik
+{
+    if(PeriodA > PWM_PERIOD_MIN)
+    {
+        PeriodA--;
+        tcc_set_top_value(&tcc_instance, PeriodA);
+    }
+}
 ///******************************************************************/
 //static void extint_B_callback(void) // off
 //{
@@ -323,7 +339,7 @@ static void configure_tcc(void)
     tcc_reset(&tcc_instance);
     tcc_get_config_defaults(&config_tcc, TCC0);
     config_tcc.counter.clock_source = GCLK_GENERATOR_0;
-    config_tcc.counter.oneshot = true;
+    config_tcc.counter.oneshot = false;
     config_tcc.double_buffering_enabled  = false;
     config_tcc.compare.wave_polarity[0] = TCC_WAVE_POLARITY_0;
     config_tcc.compare.wave_polarity[1] = TCC_WAVE_POLARITY_1;
@@ -441,7 +457,7 @@ static void configure_tc(void)
 
     tc_enable(&tc_instance);
 
-    tc_start_counter(&tc_instance);
+    //tc_start_counter(&tc_instance);
 
     NVIC_SetPriority(TC1_IRQn, SYSTEM_INTERRUPT_PRIORITY_LEVEL_0); // very high prio.
 }
@@ -492,8 +508,8 @@ static void configure_extint(void)
     eint_chan_conf.filter_input_signal = true;
     extint_chan_set_config(6, &eint_chan_conf);
 
-//	extint_register_callback(extint_A_callback, 4, EXTINT_CALLBACK_TYPE_DETECT);
-//	extint_chan_enable_callback(4, EXTINT_CALLBACK_TYPE_DETECT);
+    extint_register_callback(extint_A_callback, 4, EXTINT_CALLBACK_TYPE_DETECT);
+    extint_chan_enable_callback(4, EXTINT_CALLBACK_TYPE_DETECT);
 
 //	extint_register_callback(extint_B_callback, 7, EXTINT_CALLBACK_TYPE_DETECT);
 //	extint_chan_enable_callback(7, EXTINT_CALLBACK_TYPE_DETECT);
@@ -507,7 +523,7 @@ static void configure_extint(void)
 static void configure_adc(void)
 {
     adc_get_config_defaults(&conf_adc);
-    conf_adc.accumulate_samples = ADC_ACCUMULATE_SAMPLES_256;
+    conf_adc.accumulate_samples = ADC_AVGCTRL_SAMPLENUM_1024;
     //.divide_result = ADC_DIVIDE_RESULT_16;
     conf_adc.resolution  = ADC_RESOLUTION_CUSTOM;
     conf_adc.clock_source = GCLK_GENERATOR_0;
@@ -592,6 +608,8 @@ int main(void)
     eMB_AddReadWriteReg((void *)&Vin_Volt, 23, 1);
     eMB_AddReadWriteReg((void *)&Soft_StopA, 24, 1);
     eMB_AddReadWriteReg((void *)&Soft_StopB, 25, 1);
+    eMB_AddReadWriteReg((void *)&PeriodA, 26, 1);
+    eMB_AddReadWriteReg((void *)&PeriodB, 27, 1);
 
     Soft_StopA = 1;
     Soft_StopB = 1;
@@ -606,10 +624,12 @@ int main(void)
             (PORT->Group[0]).PMUX[12].reg = 0x0; // pin periph. off PA24
             (PORT->Group[0]).PINCFG[25].reg = 0x0; // pin periph. off PA24
             extint_disable_events(&extint_event_conf_chA);
+            tcc_stop_counter(&tcc_instance);
         }
         else if(Soft_StartA)
         {
             Soft_StartA = 0;
+            PeriodA = PWM_PERIOD;
             PI_Interger_Init(&PI_ChannelA);
             Timeout_A = 0;
             Pulse_Width_A = PWM_MIN_LIMIT;
