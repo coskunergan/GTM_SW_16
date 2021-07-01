@@ -150,7 +150,6 @@ static void tcc_chA_timeout(struct tcc_module *const module_inst)
     if(PeriodA < PWM_PERIOD)
     {
         PeriodA++;
-        tcc_set_top_value(&tcc_instance, PeriodA);
     }
 }
 /******************************************************************/
@@ -170,11 +169,45 @@ static void tcc_chA_timeout(struct tcc_module *const module_inst)
 /******************************************************************/
 static void extint_A_callback(void) // tetik
 {
-    if(PeriodA > PWM_PERIOD_MIN)
+}
+void EIC_Handler(void)
+{
+    if(EIC->INTFLAG.reg & (0x1 << 4))
     {
-        PeriodA--;
-        tcc_set_top_value(&tcc_instance, PeriodA);
+        EIC->INTFLAG.reg = (0x1 << 4);
+
+        uint32_t temp = tcc_instance.hw->COUNT.reg;
+        if(temp > (PeriodA >> 1))
+        {
+            tcc_instance.hw->COUNT.reg += 1;
+        }
+        else if(temp <= (PeriodA >> 1))
+        {
+            tcc_instance.hw->COUNT.reg -= 1;
+        }
+        //------------------
+
+        if(PeriodA > PWM_PERIOD_MIN)
+        {
+            PeriodA--;
+        }
     }
+//    else if(EIC->INTFLAG.reg & (0x1 << 7))
+//    {
+//        EIC->INTFLAG.reg = (0x1 << 7);
+
+//        if(pulse_on_B == false)
+//        {
+//            Start_B = (TCC0->CC[TCC_CAPTURE_CHANNEL_B].reg + PWM_START_DELAY);
+
+//            TCC0->CC[TCC_CHANNEL_B].reg = (uint32_t)Start_B;
+
+//            pulse_on_B = true;
+//        }
+//    }
+
+    //------------------
+
 }
 ///******************************************************************/
 //static void extint_B_callback(void) // off
@@ -639,7 +672,7 @@ int main(void)
             (PORT->Group[0]).PMUX[12].reg = 0x50; // pin periph. on PA25
             (PORT->Group[0]).PINCFG[25].reg = 0x01; // pin periph. on	PA25
             tcc_set_compare_value(&tcc_instance, 1, Pulse_Width_A);
-            extint_enable_events(&extint_event_conf_chA);
+            //extint_enable_events(&extint_event_conf_chA);           
             tcc_restart_counter(&tcc_instance);
         }
         //-----------------------
@@ -668,6 +701,7 @@ int main(void)
         }
         //-----------------------
         tcc_set_compare_value(&tcc_instance, 1, Pulse_Width_A);
+        tcc_set_top_value(&tcc_instance, PeriodA);
         tc_set_compare_value(&tc_instance, TC_COMPARE_CAPTURE_CHANNEL_0, Pulse_Width_B);
         //-----------------------
         wdt_reset_count();
