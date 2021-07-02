@@ -26,9 +26,9 @@ typedef enum
     NUMBEROFADC
 } ADC_List_t;
 
-#define PWM_MIN_LIMIT     500    // ~10.8uS
-#define PWM_PERIOD        5000   // timeout
-#define PWM_PERIOD_MIN    1500
+#define PWM_MIN_LIMIT     400    // ~10.8uS
+#define PWM_PERIOD        2500   // timeout
+#define PWM_PERIOD_MIN    1400
 //#define PWM_MAX_LIMIT     800   // ~17.2uS //222V 1100W
 #define PWM_MAX_LIMIT       900   //222V 
 //#define PWM_MAX_LIMIT     700   // ~14.8uS   //222V 950W
@@ -145,12 +145,20 @@ static void tc_chB_timeout(struct tc_module *const module_inst)
     Timeout_B = 1;
 }
 /******************************************************************/
-static void tcc_chA_timeout(struct tcc_module *const module_inst)
+static void tcc_chA_timeout(struct tcc_module *const module_inst) // period end timeout
 {
     if(PeriodA < PWM_PERIOD)
     {
         PeriodA++;
     }
+}
+/******************************************************************/
+static void tcc_callback_to_ch0(struct tc_module *const module_inst) // period timer 3/4 ISR
+{
+    Eic *const eic = EIC_INSTS;
+    eic->EVCTRL.reg |= 0x10; // event on
+//    PIN_HIGH(PORT_PA08);
+//    PIN_LOW(PORT_PA08);
 }
 /******************************************************************/
 //static void tcc_chA_timeout(struct tcc_module *const module_inst)
@@ -167,30 +175,24 @@ static void tcc_chA_timeout(struct tcc_module *const module_inst)
 //    Timeout_A = 1;
 //}
 /******************************************************************/
-static void extint_A_callback(void) // tetik
-{
-}
+static void extint_A_callback(void) {}
 void EIC_Handler(void)
 {
-    if(EIC->INTFLAG.reg & (0x1 << 4))
+    Eic *const eic = EIC_INSTS;
+
+    if(EIC->INTFLAG.reg & (0x1 << 4)) // Falling Trig Pin ISR
     {
         EIC->INTFLAG.reg = (0x1 << 4);
-
-        uint32_t temp = tcc_instance.hw->COUNT.reg;
-        if(temp > (PeriodA >> 1))
+        //---------------
+        if(Pulse_Width_A > 450)
         {
-            tcc_instance.hw->COUNT.reg += 1;
+            eic->EVCTRL.reg &= ~0x10; // event off
         }
-        else if(temp <= (PeriodA >> 1))
-        {
-            tcc_instance.hw->COUNT.reg -= 1;
-        }
-        //------------------
-
         if(PeriodA > PWM_PERIOD_MIN)
         {
             PeriodA--;
         }
+        //---------------
     }
 //    else if(EIC->INTFLAG.reg & (0x1 << 7))
 //    {
@@ -398,6 +400,9 @@ static void configure_tcc(void)
     tcc_register_callback(&tcc_instance, tcc_chA_timeout, TCC_CALLBACK_OVERFLOW);
     tcc_enable_callback(&tcc_instance, TCC_CALLBACK_OVERFLOW);
 
+    tcc_register_callback(&tcc_instance, tcc_callback_to_ch0, TCC_CALLBACK_CHANNEL_2);
+    tcc_enable_callback(&tcc_instance, TCC_CALLBACK_CHANNEL_2);
+
     struct tcc_events tcc_events =
     {
         .on_input_event_perform_action[0] = true,
@@ -534,12 +539,12 @@ static void configure_extint(void)
     eint_chan_conf.filter_input_signal = true;
     extint_chan_set_config(7, &eint_chan_conf);
 
-    eint_chan_conf.gpio_pin           = PIN_PA08A_EIC_EXTINT6;
-    eint_chan_conf.gpio_pin_mux       = MUX_PA08A_EIC_EXTINT6;
-    eint_chan_conf.gpio_pin_pull      = EXTINT_PULL_NONE;
-    eint_chan_conf.detection_criteria = EXTINT_DETECT_FALLING;
-    eint_chan_conf.filter_input_signal = true;
-    extint_chan_set_config(6, &eint_chan_conf);
+//    eint_chan_conf.gpio_pin           = PIN_PA08A_EIC_EXTINT6;
+//    eint_chan_conf.gpio_pin_mux       = MUX_PA08A_EIC_EXTINT6;
+//    eint_chan_conf.gpio_pin_pull      = EXTINT_PULL_NONE;
+//    eint_chan_conf.detection_criteria = EXTINT_DETECT_FALLING;
+//    eint_chan_conf.filter_input_signal = true;
+//    extint_chan_set_config(6, &eint_chan_conf);
 
     extint_register_callback(extint_A_callback, 4, EXTINT_CALLBACK_TYPE_DETECT);
     extint_chan_enable_callback(4, EXTINT_CALLBACK_TYPE_DETECT);
@@ -547,8 +552,8 @@ static void configure_extint(void)
 //	extint_register_callback(extint_B_callback, 7, EXTINT_CALLBACK_TYPE_DETECT);
 //	extint_chan_enable_callback(7, EXTINT_CALLBACK_TYPE_DETECT);
 
-    extint_register_callback(extint_HV_callback, 6, EXTINT_CALLBACK_TYPE_DETECT);
-    extint_chan_enable_callback(6, EXTINT_CALLBACK_TYPE_DETECT);
+//    extint_register_callback(extint_HV_callback, 6, EXTINT_CALLBACK_TYPE_DETECT);
+//    extint_chan_enable_callback(6, EXTINT_CALLBACK_TYPE_DETECT);
 
     NVIC_SetPriority(EIC_IRQn, SYSTEM_INTERRUPT_PRIORITY_LEVEL_0); // very high prio.
 }
@@ -645,6 +650,7 @@ int main(void)
     eMB_AddReadWriteReg((void *)&PeriodB, 27, 1);
 
     Soft_StopA = 1;
+    //Soft_StartA = 1;
     Soft_StopB = 1;
 
     while(1)
@@ -672,7 +678,7 @@ int main(void)
             (PORT->Group[0]).PMUX[12].reg = 0x50; // pin periph. on PA25
             (PORT->Group[0]).PINCFG[25].reg = 0x01; // pin periph. on	PA25
             tcc_set_compare_value(&tcc_instance, 1, Pulse_Width_A);
-            //extint_enable_events(&extint_event_conf_chA);           
+            //extint_enable_events(&extint_event_conf_chA);
             tcc_restart_counter(&tcc_instance);
         }
         //-----------------------
@@ -701,6 +707,7 @@ int main(void)
         }
         //-----------------------
         tcc_set_compare_value(&tcc_instance, 1, Pulse_Width_A);
+        tcc_set_compare_value(&tcc_instance, 2, (PeriodA - (PeriodA >> 2)));
         tcc_set_top_value(&tcc_instance, PeriodA);
         tc_set_compare_value(&tc_instance, TC_COMPARE_CAPTURE_CHANNEL_0, Pulse_Width_B);
         //-----------------------
