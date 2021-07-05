@@ -28,9 +28,9 @@ typedef enum
 
 #define PWM_MIN_LIMIT     400    // ~10.8uS
 #define PWM_PERIOD        2500   // timeout
-#define PWM_PERIOD_MIN    1400
+#define PWM_PERIOD_MIN    1200
 //#define PWM_MAX_LIMIT     800   // ~17.2uS //222V 1100W
-#define PWM_MAX_LIMIT       900   //222V 
+#define PWM_MAX_LIMIT       900   //222V 1600W
 //#define PWM_MAX_LIMIT     700   // ~14.8uS   //222V 950W
 
 #define VIN_CONVERT_TO_VOLT(x)  ((((x >> 4) * 89) - 67195) >> 10)
@@ -144,21 +144,27 @@ static void tc_chB_timeout(struct tc_module *const module_inst)
 
     Timeout_B = 1;
 }
+static uint16_t PeriodStabilityA = 0;
 /******************************************************************/
 static void tcc_chA_timeout(struct tcc_module *const module_inst) // period end timeout
 {
-    if(PeriodA < PWM_PERIOD)
+    if(PeriodA < PWM_PERIOD - 1)
     {
-        PeriodA++;
+        PeriodA += 2;
     }
 }
 /******************************************************************/
 static void tcc_callback_to_ch0(struct tc_module *const module_inst) // period timer 3/4 ISR
 {
     Eic *const eic = EIC_INSTS;
-    eic->EVCTRL.reg |= 0x10; // event on
-//    PIN_HIGH(PORT_PA08);
-//    PIN_LOW(PORT_PA08);
+    if(PIN_GET(PORT_PA24) || (PeriodStabilityA < 1000))
+    {
+        eic->EVCTRL.reg |= 0x10; // event on
+    }
+    else
+    {
+        eic->EVCTRL.reg &= ~0x10; // event off
+    }
 }
 /******************************************************************/
 //static void tcc_chA_timeout(struct tcc_module *const module_inst)
@@ -184,7 +190,7 @@ void EIC_Handler(void)
     {
         EIC->INTFLAG.reg = (0x1 << 4);
         //---------------
-        if(Pulse_Width_A > 450)
+        if(PeriodStabilityA > 999)
         {
             eic->EVCTRL.reg &= ~0x10; // event off
         }
@@ -258,6 +264,11 @@ void PI_Calculator(void) // total ~20uSn for 48MHz
 /******************************************************************/
 void SysTick_Handler(void)
 {
+    if(PeriodStabilityA < 1000)
+    {
+        PeriodStabilityA++;
+    }
+    
     if(Emc_Stop == 0)
     {
         PIN_TOGGLE(PORT_PA28);
@@ -618,7 +629,7 @@ int main(void)
     uint8_t *ptr = 0x40000402; // RESET pin output
     *ptr |= 0x1;
 
-    //PIN_OUTPUT(PORT_PA08);
+    PIN_OUTPUT(PORT_PA08);
 
     SysTick_Config(system_gclk_gen_get_hz(GCLK_GENERATOR_0) / 1000);
 
@@ -648,6 +659,7 @@ int main(void)
     eMB_AddReadWriteReg((void *)&Soft_StopB, 25, 1);
     eMB_AddReadWriteReg((void *)&PeriodA, 26, 1);
     eMB_AddReadWriteReg((void *)&PeriodB, 27, 1);
+		eMB_AddReadWriteReg((void *)&PeriodStabilityA, 28, 1);
 
     Soft_StopA = 1;
     //Soft_StartA = 1;
@@ -668,6 +680,7 @@ int main(void)
         else if(Soft_StartA)
         {
             Soft_StartA = 0;
+            PeriodStabilityA = 0;
             PeriodA = PWM_PERIOD;
             PI_Interger_Init(&PI_ChannelA);
             Timeout_A = 0;
@@ -678,7 +691,7 @@ int main(void)
             (PORT->Group[0]).PMUX[12].reg = 0x50; // pin periph. on PA25
             (PORT->Group[0]).PINCFG[25].reg = 0x01; // pin periph. on	PA25
             tcc_set_compare_value(&tcc_instance, 1, Pulse_Width_A);
-            //extint_enable_events(&extint_event_conf_chA);
+            extint_enable_events(&extint_event_conf_chA);
             tcc_restart_counter(&tcc_instance);
         }
         //-----------------------
