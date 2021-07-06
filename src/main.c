@@ -27,7 +27,7 @@ typedef enum
 } ADC_List_t;
 
 #define PWM_MIN_LIMIT      400   // ~10.8uS
-#define PWM_PERIOD        2500   // timeout
+#define PWM_PERIOD_MAX    2500   // timeout
 #define PWM_PERIOD_MIN    1200
 //#define PWM_MAX_LIMIT    800   // ~17.2uS //222V 1100W
 #define PWM_MAX_LIMIT      900   //222V 1600W
@@ -61,8 +61,8 @@ static volatile uint16_t Set_PowerB = 0;
 static volatile uint16_t Soft_StopA = 0;
 static volatile uint16_t Soft_StopB = 0;
 
-static volatile uint16_t PeriodA = PWM_PERIOD;
-static volatile uint16_t PeriodB = PWM_PERIOD;
+static volatile uint16_t PeriodA = PWM_PERIOD_MAX;
+static volatile uint16_t PeriodB = PWM_PERIOD_MAX;
 
 static volatile uint16_t Vin_Volt = 0;
 
@@ -135,7 +135,7 @@ PI_Controller PI_NTC_PlateB =
 /******************************************************************/
 static void tcc_chA_timeout(struct tcc_module *const module_inst) // ChA period end timeout
 {
-    if(PeriodA < PWM_PERIOD - 1)
+    if(PeriodA < PWM_PERIOD_MAX - 1)
     {
         PeriodA += 2;
     }
@@ -158,15 +158,16 @@ static void tcc_callback_to_chA(struct tc_module *const module_inst) // ChA peri
 static uint8_t tc_state_step = 0;
 static void tc_chB_timeout(struct tc_module *const module_inst)
 {
-    if(PeriodB < PWM_PERIOD - 1)
+    if(PeriodB < PWM_PERIOD_MAX - 1)
     {
         PeriodB += 2;
+        tc_instance.hw->COUNT16.CC[0].reg = PeriodB;
     }
 }
 /******************************************************************/
 static void tc_callback_to_chB(struct tc_module *const module_inst) // ChB period timer 3/4 ISR
 {
-		Eic *const eic = EIC_INSTS;
+    Eic *const eic = EIC_INSTS;
     if(tc_state_step == 0)
     {
         tc_state_step = 1;
@@ -219,11 +220,12 @@ void EIC_Handler(void)
         {
             eic->EVCTRL.reg &= ~0x80; // event off
         }
+        tc_instance.hw->COUNT16.CC[1].reg = Pulse_Width_B;
         tc_state_step = 0;
-        tc_instance.hw->COUNT16.CC[1].reg = Pulse_Width_B;					
         if(PeriodB > PWM_PERIOD_MIN)
         {
-            PeriodB--;						
+            PeriodB--;
+            tc_instance.hw->COUNT16.CC[0].reg = PeriodB;
         }
 //        PIN_HIGH(PORT_PA08);
 //        PIN_LOW(PORT_PA08);
@@ -401,7 +403,7 @@ static void configure_tcc(void)
     config_tcc.compare.wave_polarity[2] = TCC_WAVE_POLARITY_0;
     config_tcc.compare.wave_polarity[3] = TCC_WAVE_POLARITY_0;
     config_tcc.counter.clock_prescaler = TCC_CLOCK_PRESCALER_DIV1;
-    config_tcc.counter.period = PWM_PERIOD;
+    config_tcc.counter.period = PWM_PERIOD_MAX;
     config_tcc.compare.match[TCC_MATCH_CAPTURE_CHANNEL_0] = 0;
     config_tcc.compare.match[TCC_MATCH_CAPTURE_CHANNEL_1] = 1;
     config_tcc.compare.match[TCC_MATCH_CAPTURE_CHANNEL_2] = 0;
@@ -474,7 +476,7 @@ static void configure_tc(void)
     config_tc.count_direction          = TC_COUNT_DIRECTION_UP;
     config_tc.counter_16_bit.value     = 0;
     config_tc.counter_16_bit.compare_capture_channel[1] = Pulse_Width_B;
-    config_tc.counter_16_bit.compare_capture_channel[0] = PWM_PERIOD - (PWM_PERIOD >> 2);
+    config_tc.counter_16_bit.compare_capture_channel[0] = PWM_PERIOD_MAX - (PWM_PERIOD_MAX >> 2);
     tc_init(&tc_instance, TC1, &config_tc);
 
     tc_register_callback(&tc_instance, tc_chB_timeout, TC_CALLBACK_CC_CHANNEL0);
@@ -690,7 +692,7 @@ int main(void)
         {
             Soft_StartA = 0;
             PeriodStabilityA = 0;
-            PeriodA = PWM_PERIOD;
+            PeriodA = PWM_PERIOD_MAX;
             PI_Interger_Init(&PI_ChannelA);
             Pulse_Width_A = PWM_MIN_LIMIT;
             // peripheral açilirken pinin düsmemesi için gerekli islemler!
@@ -712,29 +714,31 @@ int main(void)
             PIN_HIGH(PORT_PA23);
             (PORT->Group[0]).PMUX[11].reg = 0x0; // pin periph. off PA23
             (PORT->Group[0]).PINCFG[23].reg = 0x0; // pin periph. off PA23
-						tc_stop_counter(&tc_instance);
+            tc_stop_counter(&tc_instance);
         }
         else if(Soft_StartB)
         {
             Soft_StartB = 0;
             PeriodStabilityB = 0;
-						PeriodB = PWM_PERIOD;
+            PeriodB = PWM_PERIOD_MAX;
             PI_Interger_Init(&PI_ChannelB);
             Pulse_Width_B = PWM_MIN_LIMIT;
             // peripheral açilirken pinin düsmemesi için gerekli islemler!
-            tc_instance.hw->COUNT16.CC[1].reg = 0;					
+            tc_instance.hw->COUNT16.CC[1].reg = 0;
             tc_start_counter(&tc_instance);
             (PORT->Group[0]).PMUX[11].reg = 0x40; // pin periph. on PA23
             (PORT->Group[0]).PINCFG[23].reg = 0x01; // pin periph. on	PA23
-						tc_instance.hw->COUNT16.CC[1].reg = Pulse_Width_B;
+            tc_instance.hw->COUNT16.CC[1].reg = Pulse_Width_B;
             tc_start_counter(&tc_instance);
         }
         //-----------------------
-        tc_instance.hw->COUNT16.CC[0].reg = PeriodB;
+
         //-----------------------
         wdt_reset_count();
         Procces_Modbus();
         //-----------------------
+        PIN_HIGH(PORT_PA08);
+        PIN_LOW(PORT_PA08);
     }
 }
 /******************************************************************/
