@@ -26,12 +26,12 @@ typedef enum
     NUMBEROFADC
 } ADC_List_t;
 
-#define PWM_MIN_LIMIT     400    // ~10.8uS
+#define PWM_MIN_LIMIT      400   // ~10.8uS
 #define PWM_PERIOD        2500   // timeout
 #define PWM_PERIOD_MIN    1200
-//#define PWM_MAX_LIMIT     800   // ~17.2uS //222V 1100W
-#define PWM_MAX_LIMIT       900   //222V 1600W
-//#define PWM_MAX_LIMIT     700   // ~14.8uS   //222V 950W
+//#define PWM_MAX_LIMIT    800   // ~17.2uS //222V 1100W
+#define PWM_MAX_LIMIT      900   //222V 1600W
+//#define PWM_MAX_LIMIT    700   // ~14.8uS   //222V 950W
 
 #define VIN_CONVERT_TO_VOLT(x)  ((((x >> 4) * 89) - 67195) >> 10)
 
@@ -90,7 +90,7 @@ PI_Controller PI_ChannelA =
 PI_Controller PI_ChannelB =
 {
     .Kp = 512,
-    .Ki = 256,
+    .Ki = 16,
     .limMin = PWM_MIN_LIMIT,
     .limMax = PWM_MAX_LIMIT
 };
@@ -146,16 +146,17 @@ static void tcc_callback_to_chA(struct tc_module *const module_inst) // ChA peri
     Eic *const eic = EIC_INSTS;
     if(PIN_GET(PORT_PA24) || (PeriodStabilityA < 1000))
     {
-        eic->EVCTRL.reg |= 0x10; // event on
+        eic->EVCTRL.reg |= 0x10; // event on ChA
     }
     else
     {
-        eic->EVCTRL.reg &= ~0x10; // event off
+        eic->EVCTRL.reg &= ~0x10; // event off ChA
         FailCountA++;
     }
 }
 /******************************************************************/
-static void tc_chB_timeout(struct tc_module *const module_inst) // ChB period end timeout
+static uint8_t tc_state_step = 0;
+static void tc_chB_timeout(struct tc_module *const module_inst)
 {
     if(PeriodB < PWM_PERIOD - 1)
     {
@@ -165,21 +166,33 @@ static void tc_chB_timeout(struct tc_module *const module_inst) // ChB period en
 /******************************************************************/
 static void tc_callback_to_chB(struct tc_module *const module_inst) // ChB period timer 3/4 ISR
 {
-    Eic *const eic = EIC_INSTS;
-    if(PIN_GET(PORT_PA09) || (PeriodStabilityB < 1000))
+		Eic *const eic = EIC_INSTS;
+    if(tc_state_step == 0)
     {
-        eic->EVCTRL.reg |= 0x80; // event on
+        tc_state_step = 1;
+        tc_instance.hw->COUNT16.CC[1].reg = (PeriodB - (PeriodB >> 2));
     }
     else
     {
-        eic->EVCTRL.reg &= ~0x80; // event off
-        FailCountB++;
+        tc_state_step = 0;
+        tc_instance.hw->COUNT16.CC[1].reg = Pulse_Width_B;
+        if(PIN_GET(PORT_PA09) || (PeriodStabilityB < 1000))
+        {
+            eic->EVCTRL.reg |= 0x80; // event on ChB
+        }
+        else
+        {
+            eic->EVCTRL.reg &= ~0x80; // event off ChB
+            FailCountB++;
+        }
     }
+//    PIN_HIGH(PORT_PA08);
+//    PIN_LOW(PORT_PA08);
 }
 /******************************************************************/
 static void extint_A_callback(void) {}
 static void extint_B_callback(void) {}
-static void extint_HV_callback(void){}
+static void extint_HV_callback(void) {}
 void EIC_Handler(void)
 {
     Eic *const eic = EIC_INSTS;
@@ -206,10 +219,14 @@ void EIC_Handler(void)
         {
             eic->EVCTRL.reg &= ~0x80; // event off
         }
+        tc_state_step = 0;
+        tc_instance.hw->COUNT16.CC[1].reg = Pulse_Width_B;					
         if(PeriodB > PWM_PERIOD_MIN)
         {
-            PeriodB--;
+            PeriodB--;						
         }
+//        PIN_HIGH(PORT_PA08);
+//        PIN_LOW(PORT_PA08);
         //---------------
     }
     else if(EIC->INTFLAG.reg & (0x1 << 6)) // High Voltage Trig Pin ISR
@@ -435,7 +452,7 @@ static void configure_tcc(void)
 
     tcc_enable(&tcc_instance);
 
-    tcc_restart_counter(&tcc_instance);
+    //tcc_restart_counter(&tcc_instance);
 
     NVIC_SetPriority(TCC0_IRQn, SYSTEM_INTERRUPT_PRIORITY_LEVEL_0); // very high prio.
 }
@@ -446,33 +463,30 @@ static void configure_tc(void)
 
     tc_get_config_defaults(&config_tc);
     config_tc.clock_prescaler = TC_CLOCK_PRESCALER_DIV1;
-    config_tc.wave_generation = TC_WAVE_GENERATION_NORMAL_PWM;
+    config_tc.wave_generation = TC_WAVE_GENERATION_MATCH_PWM;
     config_tc.counter_size    = TC_COUNTER_SIZE_16BIT;
     config_tc.oneshot = false;
     config_tc.run_in_standby           = true;
-    config_tc.waveform_invert_output   = TC_WAVEFORM_INVERT_OUTPUT_CHANNEL_0;
-    config_tc.pwm_channel[0].enabled   = true;
-    config_tc.pwm_channel[0].pin_mux   = MUX_PA16E_TC1_WO0;
-    config_tc.pwm_channel[0].pin_out   = PIN_PA16E_TC1_WO0;
+    config_tc.waveform_invert_output   = TC_WAVEFORM_INVERT_OUTPUT_CHANNEL_1;
+    config_tc.pwm_channel[1].enabled   = true;
+    config_tc.pwm_channel[1].pin_mux   = MUX_PA23E_TC1_WO1;
+    config_tc.pwm_channel[1].pin_out   = PIN_PA23E_TC1_WO1;
     config_tc.count_direction          = TC_COUNT_DIRECTION_UP;
     config_tc.counter_16_bit.value     = 0;
-    config_tc.counter_16_bit.compare_capture_channel[0] = PWM_PERIOD;
-    config_tc.counter_16_bit.compare_capture_channel[1] = PWM_PERIOD;
+    config_tc.counter_16_bit.compare_capture_channel[1] = Pulse_Width_B;
+    config_tc.counter_16_bit.compare_capture_channel[0] = PWM_PERIOD - (PWM_PERIOD >> 2);
     tc_init(&tc_instance, TC1, &config_tc);
 
-    tc_register_callback(&tc_instance, tc_chB_timeout, TC_CALLBACK_OVERFLOW);
-    tc_enable_callback(&tc_instance, TC_CALLBACK_OVERFLOW);
+    tc_register_callback(&tc_instance, tc_chB_timeout, TC_CALLBACK_CC_CHANNEL0);
+    tc_enable_callback(&tc_instance, TC_CALLBACK_CC_CHANNEL0);
 
     tc_register_callback(&tc_instance, tc_callback_to_chB, TC_CALLBACK_CC_CHANNEL1);
     tc_enable_callback(&tc_instance, TC_CALLBACK_CC_CHANNEL1);
 
-    //tc_register_callback(&tc_instance, tc_chB_timeout, TC_CALLBACK_CC_CHANNEL1);
-    //tc_enable_callback(&tc_instance, TC_CALLBACK_CC_CHANNEL1);
-
     struct tc_events conf_tcev;
 
     conf_tcev.event_action = TC_EVENT_ACTION_RETRIGGER;
-    conf_tcev.generate_event_on_compare_channel[0] = false;
+    conf_tcev.generate_event_on_compare_channel[0] = true;
     conf_tcev.generate_event_on_compare_channel[1] = false;
     conf_tcev.generate_event_on_overflow           = true;
     conf_tcev.invert_event_input                   = false;
@@ -558,8 +572,8 @@ static void configure_extint(void)
     extint_register_callback(extint_B_callback, 7, EXTINT_CALLBACK_TYPE_DETECT);
     extint_chan_enable_callback(7, EXTINT_CALLBACK_TYPE_DETECT);
 
-    extint_register_callback(extint_HV_callback, 6, EXTINT_CALLBACK_TYPE_DETECT);
-    extint_chan_enable_callback(6, EXTINT_CALLBACK_TYPE_DETECT);
+//    extint_register_callback(extint_HV_callback, 6, EXTINT_CALLBACK_TYPE_DETECT);
+//    extint_chan_enable_callback(6, EXTINT_CALLBACK_TYPE_DETECT);
 
     NVIC_SetPriority(EIC_IRQn, SYSTEM_INTERRUPT_PRIORITY_LEVEL_0); // very high prio.
 }
@@ -658,7 +672,7 @@ int main(void)
     eMB_AddReadWriteReg((void *)&PeriodStabilityB, 29, 1);
 
     Soft_StopA = 1;
-    //Soft_StartA = 1;
+    //Soft_StartB = 1;
     Soft_StopB = 1;
 
     while(1)
@@ -690,33 +704,33 @@ int main(void)
         //-----------------------
         tcc_instance.hw->CC[1].reg = Pulse_Width_A;
         tcc_instance.hw->CC[2].reg = (PeriodA - (PeriodA >> 2));
-        tcc_instance.hw->PER.reg = PeriodA;				
+        tcc_instance.hw->PER.reg = PeriodA;
         //-----------------------
         if(Soft_StopB)
         {
             Soft_StopB = 0;
-            PIN_HIGH(PORT_PA16);
-            (PORT->Group[0]).PMUX[8].reg = 0x0; // pin periph. off PA16
-            (PORT->Group[0]).PINCFG[16].reg = 0x0; // pin periph. off PA16
+            PIN_HIGH(PORT_PA23);
+            (PORT->Group[0]).PMUX[11].reg = 0x0; // pin periph. off PA23
+            (PORT->Group[0]).PINCFG[23].reg = 0x0; // pin periph. off PA23
+						tc_stop_counter(&tc_instance);
         }
         else if(Soft_StartB)
         {
             Soft_StartB = 0;
             PeriodStabilityB = 0;
+						PeriodB = PWM_PERIOD;
             PI_Interger_Init(&PI_ChannelB);
             Pulse_Width_B = PWM_MIN_LIMIT;
             // peripheral açilirken pinin düsmemesi için gerekli islemler!
-            tc_set_compare_value(&tc_instance, TC_COMPARE_CAPTURE_CHANNEL_0, 0);
+            tc_instance.hw->COUNT16.CC[1].reg = 0;					
             tc_start_counter(&tc_instance);
-            (PORT->Group[0]).PMUX[8].reg = 0x4; // pin periph. on PA16
-            (PORT->Group[0]).PINCFG[16].reg = 0x01; // pin periph. on	PA16
-            tc_set_compare_value(&tc_instance, TC_COMPARE_CAPTURE_CHANNEL_0, Pulse_Width_B);
+            (PORT->Group[0]).PMUX[11].reg = 0x40; // pin periph. on PA23
+            (PORT->Group[0]).PINCFG[23].reg = 0x01; // pin periph. on	PA23
+						tc_instance.hw->COUNT16.CC[1].reg = Pulse_Width_B;
             tc_start_counter(&tc_instance);
         }
         //-----------------------
-        tc_instance.hw->COUNT32.CC[0].reg = Pulse_Width_B;
-        tc_instance.hw->COUNT32.CC[1].reg = (PeriodB - (PeriodB >> 2));
-        tc_instance.hw->COUNT32.CC[0].reg = PeriodB;
+        tc_instance.hw->COUNT16.CC[0].reg = PeriodB;
         //-----------------------
         wdt_reset_count();
         Procces_Modbus();
