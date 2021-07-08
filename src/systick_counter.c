@@ -50,18 +50,18 @@ static uint32_t cycles_per_us = 8000000UL / 1000000;
  */
 void delay_init(void)
 {
-	cycles_per_ms = system_gclk_gen_get_hz(0);
-	cycles_per_ms /= 1000;
-	cycles_per_us = cycles_per_ms / 1000;
+    cycles_per_ms = system_gclk_gen_get_hz(0);
+    cycles_per_ms /= 1000;
+    cycles_per_us = cycles_per_ms / 1000;
 
-	SysTick->CTRL = SysTick_CTRL_CLKSOURCE_Msk | SysTick_CTRL_ENABLE_Msk | SysTick_CTRL_TICKINT_Msk;
+    SysTick->CTRL = SysTick_CTRL_CLKSOURCE_Msk | SysTick_CTRL_ENABLE_Msk | SysTick_CTRL_TICKINT_Msk;
 
-	/* set Priority for Cortex-M0 System Interrupts */
-	NVIC_SetPriority (SysTick_IRQn, (1<<__NVIC_PRIO_BITS) - 1);
+    /* set Priority for Cortex-M0 System Interrupts */
+    NVIC_SetPriority(SysTick_IRQn, (1 << __NVIC_PRIO_BITS) - 1);
 
-		/* Enable SysTick interrupt */
-	NVIC_EnableIRQ(SysTick_IRQn);
-	
+    /* Enable SysTick interrupt */
+    NVIC_EnableIRQ(SysTick_IRQn);
+
 }
 
 /**
@@ -70,12 +70,13 @@ void delay_init(void)
  * \param n  Number of microseconds to wait
  */
 void delay_cycles_us(
-		uint32_t n)
+    uint32_t n)
 {
-	while (n--) {
-		/* Devide up to blocks of 10u */
-		delay_cycles(cycles_per_us);
-	}
+    while(n--)
+    {
+        /* Devide up to blocks of 10u */
+        delay_cycles(cycles_per_us);
+    }
 }
 
 /**
@@ -84,10 +85,11 @@ void delay_cycles_us(
  * \param n  Number of milliseconds to wait
  */
 void delay_cycles_ms(
-		uint32_t n)
+    uint32_t n)
 {
-	while (n--) {
-		/* Devide up to blocks of 1ms */
-		delay_cycles(cycles_per_ms);
-	}
+    while(n--)
+    {
+        /* Devide up to blocks of 1ms */
+        delay_cycles(cycles_per_ms);
+    }
 }

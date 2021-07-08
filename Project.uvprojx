@@ -312,7 +312,7 @@
           </ArmAdsMisc>
           <Cads>
             <interw>1</interw>
-            <Optim>1</Optim>
+            <Optim>4</Optim>
             <oTime>0</oTime>
             <SplitLS>0</SplitLS>
             <OneElfS>1</OneElfS>
@@ -406,6 +406,11 @@
               <FileName>pi_controller.c</FileName>
               <FileType>1</FileType>
               <FilePath>.\src\pi_controller.c</FilePath>
+            </File>
+            <File>
+              <FileName>pwm_controller.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\src\pwm_controller.c</FilePath>
             </File>
           </Files>
         </Group>

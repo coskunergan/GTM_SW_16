@@ -36,7 +36,7 @@
 #include "..\modbus\include\mbport.h"
 
 /* ----------------------- Defines ------------------------------------------*/
-static struct tc_module tc_instance;
+static struct tc_module tc2_instance;
 
 static uint16_t Count_Value;
 
@@ -70,14 +70,14 @@ uint8_t xMBPortTimersInit(uint16_t usTim1Timerout50us)
     config_tc.counter_size    = TC_COUNTER_SIZE_16BIT;
     config_tc.counter_16_bit.value = Count_Value;
 
-    tc_init(&tc_instance, TC2, &config_tc);
-    tc_enable(&tc_instance);
+    tc_init(&tc2_instance, TC2, &config_tc);
+    tc_enable(&tc2_instance);
 
     tc_register_callback(
-        &tc_instance,
+        &tc2_instance,
         tc_callback_to_timeout,
         TC_CALLBACK_OVERFLOW);
-    tc_enable_callback(&tc_instance, TC_CALLBACK_OVERFLOW);
+    tc_enable_callback(&tc2_instance, TC_CALLBACK_OVERFLOW);
 
     NVIC_SetPriority(TC2_IRQn, SYSTEM_INTERRUPT_PRIORITY_LEVEL_3);	 // low prio.
 
@@ -86,18 +86,18 @@ uint8_t xMBPortTimersInit(uint16_t usTim1Timerout50us)
 
 void vMBPortTimersEnable()
 {
-    tc_set_count_value(&tc_instance, 0);
-    tc_start_counter(&tc_instance);
+    tc_set_count_value(&tc2_instance, 0);
+    tc_start_counter(&tc2_instance);
 }
 
 void vMBPortTimersDisable()
 {
-    tc_stop_counter(&tc_instance);
+    tc_stop_counter(&tc2_instance);
 }
 
 void vMBPortTimerClose(void)
 {
-    tc_stop_counter(&tc_instance);
+    tc_stop_counter(&tc2_instance);
 }
 
 void vMBPortTimersDelay(uint16_t usTimeOutMS)

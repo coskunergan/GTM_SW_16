@@ -129,4 +129,10 @@
 // From module: WDT
 #include <wdt.h>
 
+#include "typedef.h"
+
+#include "pwm_controller.h"
+
+#include "pi_controller.h"
+
 #endif // ASF_H
