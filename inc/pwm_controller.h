@@ -11,12 +11,13 @@
 
 #include <asf.h>
 
-#define PWM_MIN_LIMIT      250// ~10.8uS
+#define PWM_MIN_LIMIT      500// ~10.8uS
 #define PWM_PERIOD_MAX    2500  // timeout ~20KHz min
 #define PWM_PERIOD_MIN    1250  // ~38KHz max
 #define PWM_MAX_LIMIT      900   //222V 1600W
 
 #define FAIL_COUNT_LIMIT  25
+#define PERIOD_TUNNING_TRY_COUNT  200
 // #define PERIOD_FAIL_COUNT_LIMIT 50
 
 #define VIN_CONVERT_TO_VOLT(x)  ((((x >> 4) * 89) - 67195) >> 10)
@@ -68,6 +69,7 @@ typedef union
         uint8_t Burning	    : 1;
         uint8_t PanDedect	  : 1;
         uint8_t PeriodStep 	: 1;
+        uint8_t DeadTime 	: 1;
         uint8_t TrigReasonTimeout      : 1;
         uint8_t TrigReasonMemory       : 1;
         uint8_t StartingStep   : 2;

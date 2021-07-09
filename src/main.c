@@ -205,6 +205,8 @@ static void adc_complete_callback(struct adc_module *const module)
         default:
             break;
     }
+
+    PIN_TOGGLE(PORT_PA16);
 }
 /******************************************************************/
 /******************************************************************/
@@ -406,7 +408,7 @@ static void configure_adc(void)
     conf_adc.resolution  = ADC_RESOLUTION_CUSTOM;
     conf_adc.clock_source = GCLK_GENERATOR_0;
     conf_adc.reference = ADC_REFERENCE_INT1V;
-    conf_adc.clock_prescaler = ADC_CLOCK_PRESCALER_DIV32;
+    conf_adc.clock_prescaler = ADC_CLOCK_PRESCALER_DIV64;
     conf_adc.positive_input = ADC_POSITIVE_INPUT_PIN7;
     conf_adc.negative_input = ADC_NEGATIVE_INPUT_GND;
     adc_init(&adc_instance, ADC, &conf_adc);
@@ -430,30 +432,14 @@ uint16_t Get_MeasurePower_ChB(void)
     return Measure_PowerB;
 }
 /******************************************************************/
-uint16_t Get_TeperaturePlate_ChA(void)
+uint16_t Get_AvailablePower_ChA(void)
 {
-    return Adc_Plate_ChA;
+    return 1000;
 }
 /******************************************************************/
-uint16_t Get_TeperaturePlate_ChB(void)
+uint16_t Get_AvailablePower_ChB(void)
 {
-    return Adc_Plate_ChB;
-}
-/******************************************************************/
-uint16_t Get_TeperatureIGBT_ChA(void)
-{
-    return Adc_Buffer[eNTC1_ADC];
-}
-/******************************************************************/
-uint16_t Get_TeperatureIGBT_ChB(void)
-{
-    return Adc_Buffer[eNTC2_ADC];
-}
-/******************************************************************/
-uint16_t Get_Vin_Voltage(void)
-{
-    Vin_Volt = VIN_CONVERT_TO_VOLT(Adc_Buffer[eVIN_ADC]);
-    return Vin_Volt;
+    return 1000;
 }
 /******************************************************************/
 uint16_t Get_Vce_Voltage_ChA(void)
@@ -509,6 +495,8 @@ int main(void)
     *ptr |= 0x1;
 
     PIN_OUTPUT(PORT_PA08);
+    PIN_OUTPUT(PORT_PA22);
+    PIN_OUTPUT(PORT_PA16);
 
     SysTick_Config(system_gclk_gen_get_hz(GCLK_GENERATOR_0) / 1000);
 
