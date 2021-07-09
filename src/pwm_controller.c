@@ -100,6 +100,8 @@ static volatile  uint16_t DeadTimeB = 1000;
 static volatile Burner_Flag_t BurnerA;
 static volatile Burner_Flag_t BurnerB;
 
+uint16_t DebugFail = 0;
+uint16_t PeriodMem = 0;
 /******************************************************************/
 /******************************************************************/
 /******************************************************************/
@@ -114,6 +116,10 @@ void Pwm_Controller_Init(void)
 
     eMB_AddReadWriteReg((void *)&Pulse_Width_B, 10, 1);
     eMB_AddReadWriteReg((void *)&PeriodB, 27, 1);
+
+    eMB_AddReadWriteReg((void *)&DebugFail, 28, 1);
+    eMB_AddReadWriteReg((void *)&PeriodMem, 29, 1);
+
 
     BurnerA.PanDedect = SET;
     BurnerB.PanDedect = SET;
@@ -203,7 +209,8 @@ void ChB_Timeout(void)
     if((BurnerB.StartingStep == PERIOD_TUNNING) && (BurnerB.TrigReasonTimeout == RESET))
     {
         BurnerB.StartingStep = TRIGGER_CHECK;
-        FailCountB = FAIL_COUNT_LIMIT - 1;
+        FailCountB = FAIL_COUNT_LIMIT / 2;
+        PeriodMem = PeriodB;
     }
     BurnerB.TrigReasonTimeout = SET;
 }
@@ -224,6 +231,7 @@ void ChB_Callback(void) // ChB period timer 3/4 ISR
     }
     else
     {
+        BurnerB.PeriodStep = RESET;
         SET_PULSE_WIDTH_B(Pulse_Width_B);
         if(BurnerB.StartingStep == TRIGGER_CHECK)
         {
@@ -240,11 +248,12 @@ void ChB_Callback(void) // ChB period timer 3/4 ISR
                 if(++FailCountB > FAIL_COUNT_LIMIT)
                 {
                     DeadTimeB = 1000;
+                    DebugFail = 1;
                 }
             }
             if(FailCountB == 0)
             {
-                BurnerB.StartingStep = STARTING_DONE;
+                // BurnerB.StartingStep = STARTING_DONE;
             }
         }
         else
@@ -263,6 +272,7 @@ void ChB_Callback(void) // ChB period timer 3/4 ISR
                 if(++FailCountB > FAIL_COUNT_LIMIT)
                 {
                     DeadTimeB = 1000;
+                    DebugFail = 2;
                 }
             }
         }
@@ -296,8 +306,12 @@ void ChB_FB_ISR(void)
     {
         PWM_TRIG_EVENT_ENABLE_B();
     }
+    if(BurnerB.PeriodStep == RESET)
+    {
+        SET_PULSE_WIDTH_B(Pulse_Width_B);
+    }
     BurnerB.PeriodStep = RESET;
-    SET_PULSE_WIDTH_B(Pulse_Width_B);
+    //SET_PULSE_WIDTH_B(Pulse_Width_B);
     if(PeriodB > PWM_PERIOD_MIN)
     {
         PeriodB--;
@@ -315,7 +329,6 @@ void Procces_Burner(void)
     else if((Set_PowerA > 0) && (BurnerA.Burning == RESET) && (BurnerA.PanDedect == SET))
     {
         BurnerA.Burning = SET;
-
     }
     //-----------------------
     if((DeadTimeB > 0) || ((Set_PowerB == 0) && (BurnerB.Burning == SET)))
@@ -323,8 +336,8 @@ void Procces_Burner(void)
         BurnerB.Burning = RESET;
         Pulse_Width_B = 0;
         SET_PULSE_WIDTH_B(Pulse_Width_B);
-        PeriodB = PWM_PERIOD_MAX;
-        SET_PWM_PERIOD_B(PeriodB);
+        BurnerB.StartingStep = PERIOD_TUNNING;
+        PWM_COUNTER_RESTART_B();
     }
     else if((Set_PowerB > 0) && (BurnerB.Burning == RESET) && (BurnerB.PanDedect == SET))
     {
@@ -338,7 +351,8 @@ void Procces_Burner(void)
         BurnerB.TrigReasonTimeout = SET;
         PWM_TRIG_EVENT_ENABLE_B();
         FailCountA = 0;
-        PWM_COUNTER_START_B();						
+        BurnerB.PeriodStep = RESET;
+        PWM_COUNTER_RESTART_B();
     }
     //-----------------------
     tcc_instance.hw->CC[1].reg = Pulse_Width_A;

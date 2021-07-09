@@ -11,9 +11,9 @@
 
 #include <asf.h>
 
-#define PWM_MIN_LIMIT      50   // ~10.8uS
-#define PWM_PERIOD_MAX    3000   // timeout
-#define PWM_PERIOD_MIN    1200
+#define PWM_MIN_LIMIT      250// ~10.8uS
+#define PWM_PERIOD_MAX    2500  // timeout ~20KHz min
+#define PWM_PERIOD_MIN    1250  // ~38KHz max
 #define PWM_MAX_LIMIT      900   //222V 1600W
 
 #define FAIL_COUNT_LIMIT  25
@@ -35,7 +35,7 @@
 #define SET_PULSE_WIDTH_A(width) (tcc_instance.hw->COUNT16.CC[0].reg = width) 
 #define SET_PULSE_WIDTH_B(width) (tc_instance.hw->COUNT16.CC[1].reg = width) 
 
-#define PWM_COUNTER_START_B() tc_instance.hw->COUNT16.CTRLBSET.reg = TC_CTRLBSET_CMD(TC_CTRLBSET_CMD_RETRIGGER_Val)
+#define PWM_COUNTER_RESTART_B() tc_instance.hw->COUNT16.CTRLBSET.reg = TC_CTRLBSET_CMD(TC_CTRLBSET_CMD_RETRIGGER_Val)
 
 #define PWM_TRIG_EVENT_ENABLE_A()   \
     Eic *const eic = EIC_INSTS;     \
@@ -70,7 +70,7 @@ typedef union
         uint8_t PeriodStep 	: 1;
         uint8_t TrigReasonTimeout      : 1;
         uint8_t TrigReasonMemory       : 1;
-        Starting_Step_t StartingStep   : 2;
+        uint8_t StartingStep   : 2;
     };
 } Burner_Flag_t;
 
